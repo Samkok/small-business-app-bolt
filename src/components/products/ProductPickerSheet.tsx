@@ -44,11 +44,13 @@ interface Props {
   headerExtra?: React.ReactNode;
   footerLabel?: string;
   onFooterPress?: () => void;
+  /** Shown instead of "No products match" when nothing is listed and nothing is searched */
+  emptyState?: { title: string; message: string; actionLabel?: string; onAction?: () => void };
 }
 
 export function ProductPickerSheet({
   visible, title = 'Select product', onClose, onDismissed, rows, loading, query, onQueryChange,
-  quantities, onIncrement, onDecrement, onPick, onScan, headerExtra, footerLabel, onFooterPress,
+  quantities, onIncrement, onDecrement, onPick, onScan, headerExtra, footerLabel, onFooterPress, emptyState,
 }: Props) {
   const { isDark } = useTheme();
   const quantityMode = !!quantities;
@@ -156,7 +158,23 @@ export function ProductPickerSheet({
           renderItem={renderRow}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingBottom: footerLabel ? 96 : 24 }}
-          ListEmptyComponent={<Text style={[styles.empty, { color: muted }]}>{loading ? 'Loading products...' : 'No products match'}</Text>}
+          ListEmptyComponent={
+            !loading && emptyState && !query.trim() ? (
+              <View style={styles.emptyBox}>
+                <Package size={40} color={muted} />
+                <Text style={[styles.emptyTitle, { color: text }]}>{emptyState.title}</Text>
+                <Text style={[styles.emptyMessage, { color: muted }]}>{emptyState.message}</Text>
+                {emptyState.actionLabel && emptyState.onAction ? (
+                  <TouchableOpacity style={styles.emptyAction} onPress={emptyState.onAction} accessibilityRole="button">
+                    <Plus size={18} color="#ffffff" />
+                    <Text style={styles.footerButtonText}>{emptyState.actionLabel}</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            ) : (
+              <Text style={[styles.empty, { color: muted }]}>{loading ? 'Loading products...' : 'No products match'}</Text>
+            )
+          }
         />
         {footerLabel && (
           <View style={[styles.footer, { backgroundColor: isDark ? '#111827' : '#f9fafb', borderTopColor: border }]}>
@@ -192,6 +210,10 @@ const styles = StyleSheet.create({
   stepButton: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   qty: { fontSize: 16, fontWeight: '700', minWidth: 20, textAlign: 'center' },
   empty: { textAlign: 'center', padding: 32, fontSize: 15 },
+  emptyBox: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 40, gap: 8 },
+  emptyTitle: { fontSize: 17, fontWeight: '700', marginTop: 4 },
+  emptyMessage: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
+  emptyAction: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#2563eb', borderRadius: 10, paddingVertical: 12, paddingHorizontal: 20, marginTop: 8 },
   footer: { position: 'absolute', left: 0, right: 0, bottom: 0, padding: 16, paddingBottom: Platform.OS === 'ios' ? 28 : 16, borderTopWidth: 1 },
   footerButton: { backgroundColor: '#2563eb', borderRadius: 10, paddingVertical: 14, alignItems: 'center' },
   footerButtonText: { color: '#ffffff', fontSize: 16, fontWeight: '700' },

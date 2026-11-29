@@ -5,6 +5,7 @@ import * as Haptics from 'expo-haptics';
 import { notificationService } from '../services/notifications';
 import { pushNotificationService, describeDevice } from '../services/pushNotifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { pushPermissionEvents } from '@/src/services/postSalePrompts';
 import { PUSH_TOKEN_STORAGE_KEY } from '@/src/services/pushNotifications';
 import { BadgeSync } from '../utils/badgeSync';
 import { Database } from '../types/database';
@@ -381,9 +382,15 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
       }
     };
 
+    // Registers only when permission was already given; the question itself comes after the
+    // first sale (postSalePrompts), which fires onGranted so the token is saved straight away
+    let stopGranted: (() => void) | undefined;
     if (auth.userProfile?.user_id) {
       setupPushNotifications().catch(err => {
         console.error('Failed to setup push notifications:', err);
+      });
+      stopGranted = pushPermissionEvents.onGranted(() => {
+        setupPushNotifications().catch(err => console.error('Failed to setup push notifications:', err));
       });
     }
 
@@ -450,6 +457,7 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
     responseListener.current = pushNotificationService.addNotificationResponseReceivedListener(handlePushResponse);
 
     return () => {
+      stopGranted?.();
       if (notificationListener.current) {
         pushNotificationService.removeNotificationSubscription(notificationListener.current);
       }

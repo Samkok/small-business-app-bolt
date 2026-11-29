@@ -34,6 +34,7 @@ import { useCurrencyContext } from '@/src/context/CurrencyContext';
 import { CurrencyDropdown } from '@/src/components/ui/CurrencyDropdown';
 import { OnlineMenuButton } from '@/src/components/menu/OnlineMenuButton';
 import { SheetModal } from '@/src/components/ui/SheetModal';
+import { GetStartedCard, useGetStartedProgress } from '@/src/components/dashboard/GetStartedCard';
 
 interface DashboardStats {
   todayRevenue: number;
@@ -81,7 +82,12 @@ export default function DashboardScreen() {
 
   const { t } = useTranslation();
   const { isDark } = useTheme();
-  const { currentBusiness } = useAuth();
+  const { currentBusiness, user } = useAuth();
+  // First-run checklist and greeting: a business with no sales yet is new, not "back"
+  const getStarted = useGetStartedProgress(currentBusiness?.id);
+  const welcomeLabel = getStarted.loaded && getStarted.saleCount === 0 ? t('dashboard.welcome') : t('dashboard.welcomeBack');
+  const isOwner = !!user?.id && currentBusiness?.owner_user_id === user.id;
+  const receiptDone = !!(currentBusiness?.receipt_phone || currentBusiness?.receipt_address || currentBusiness?.receipt_payment_note || currentBusiness?.receipt_payment_qr_url);
   const { unreadCount } = useNotifications();
   const { isConnected, wasOffline } = useNetwork();
   const { formatPrice, getSymbol, currencies, defaultCurrency } = useCurrencyContext();
@@ -198,6 +204,7 @@ export default function DashboardScreen() {
   const handleProductSave = () => {
     setShowProductForm(false);
     loadDashboardData(); // Refresh stats
+    getStarted.reload();
   };
 
   const handleCustomerSave = () => {
@@ -320,7 +327,7 @@ export default function DashboardScreen() {
       <View style={[styles.container, { backgroundColor: isDark ? '#111827' : '#f9fafb' }]}>
         <View style={styles.header}>
           <Text style={[styles.welcomeText, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-            {t('dashboard.welcomeBack')},
+            {welcomeLabel},
           </Text>
           <Text style={[styles.businessName, { color: isDark ? '#f9fafb' : '#111827' }]} numberOfLines={1}>
             {currentBusiness?.business_name || t('dashboard.businessOwner')}
@@ -354,7 +361,7 @@ export default function DashboardScreen() {
       <View style={[styles.container, { backgroundColor: isDark ? '#111827' : '#f9fafb' }]}>
         <View style={styles.header}>
           <Text style={[styles.welcomeText, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-            {t('dashboard.welcomeBack')},
+            {welcomeLabel},
           </Text>
           <Text style={[styles.businessName, { color: isDark ? '#f9fafb' : '#111827' }]} numberOfLines={1}>
             {currentBusiness?.business_name || t('dashboard.businessOwner')}
@@ -401,7 +408,7 @@ export default function DashboardScreen() {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <Text style={[styles.welcomeText, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-            {t('dashboard.welcomeBack')},
+            {welcomeLabel},
           </Text>
           <Text style={[styles.businessName, { color: isDark ? '#f9fafb' : '#111827' }]} numberOfLines={1}>
             {currentBusiness?.business_name || t('dashboard.businessOwner')}
@@ -437,6 +444,17 @@ export default function DashboardScreen() {
           </View>
         </View>
       </View>
+
+      {isOwner && currentBusiness?.id && (
+        <GetStartedCard
+          businessId={currentBusiness.id}
+          progress={getStarted}
+          receiptDone={receiptDone}
+          onAddProduct={() => setShowProductForm(true)}
+          onRecordSale={() => openInstantCheckoutModal()}
+          onSetUpReceipt={() => router.push('/settings/business')}
+        />
+      )}
 
       <OnlineMenuButton />
 

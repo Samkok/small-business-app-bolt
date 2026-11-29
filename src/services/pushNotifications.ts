@@ -33,7 +33,12 @@ export function describeDevice(): { platform: string; deviceName: string | null;
 }
 
 export const pushNotificationService = {
-  async registerForPushNotifications(): Promise<string | null> {
+  /**
+   * Gets this device's push token. Asks for permission only with `askPermission`; app start
+   * passes false, so a new user is asked after their first sale (see postSalePrompts) instead
+   * of on the first screen.
+   */
+  async registerForPushNotifications(askPermission = false): Promise<string | null> {
     if (!Device.isDevice) {
       console.log('Push notifications only work on physical devices');
       return null;
@@ -43,7 +48,7 @@ export const pushNotificationService = {
       const { status: existingStatus } = await Notifications.getPermissionsAsync();
       let finalStatus = existingStatus;
 
-      if (existingStatus !== 'granted') {
+      if (existingStatus !== 'granted' && askPermission) {
         const { status } = await Notifications.requestPermissionsAsync();
         finalStatus = status;
       }
@@ -209,7 +214,8 @@ export const pushNotificationService = {
     priority: 'default' | 'high' | 'low' = 'default'
   ): Promise<string | null> {
     try {
-      const permissionGranted = await this.requestPermissions();
+      // Never asks: an in-app notification arriving is not the moment for the permission question
+      const permissionGranted = (await this.getPermissionStatus()) === 'granted';
       if (!permissionGranted) {
         console.log('Notification permission not granted');
         return null;

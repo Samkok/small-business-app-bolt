@@ -4,6 +4,7 @@ import { useAuth } from './AuthContext';
 import { useNetwork } from './NetworkContext';
 import { supabase } from '../config/supabase';
 import { analytics } from '@/src/services/analytics';
+import { afterSaleRecorded } from '@/src/services/postSalePrompts';
 import { cartService } from '@/src/services/carts';
 import { unitService } from '../services/units';
 import { costPerSoldUnit } from '../utils/saleMargin';
@@ -673,6 +674,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       setCarts(prevCarts => prevCarts.filter(c => c.id !== cartId));
 
       void analytics.saleCompleted(user.id, currentBusiness.id, false);
+      afterSaleRecorded();
       return { success: true, saleId: sale.id };
     } catch (error: any) {
       console.error('Error completing sale:', error);
