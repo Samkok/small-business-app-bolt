@@ -112,6 +112,17 @@ export function initMeta(trackingAllowed: boolean): void {
   }
 }
 
+/** After the iOS tracking question is answered later than the SDK start (see postSalePrompts). */
+export function setMetaTrackingAllowed(trackingAllowed: boolean): void {
+  const fb = loadSdk();
+  if (!fb || !initialised) return;
+  try {
+    fb.Settings.setAdvertiserTrackingEnabled(trackingAllowed);
+    fb.Settings.setAdvertiserIDCollectionEnabled(trackingAllowed);
+    console.log('[Meta] tracking allowed:', trackingAllowed);
+  } catch {}
+}
+
 export function setMetaUser(userId: string | null): void {
   const fb = loadSdk();
   if (!fb || !initialised) return;

@@ -2,8 +2,8 @@ import { Platform } from 'react-native';
 import Constants from 'expo-constants';
 import { supabase } from '@/src/config/supabase';
 import { ANALYTICS_EVENTS, AnalyticsEvent, AnalyticsProps } from './events';
-import { initMeta, isMetaConfigured, setMetaUser, trackMeta } from './metaAdapter';
-import { askTrackingPermission } from './trackingPermission';
+import { initMeta, isMetaConfigured, setMetaTrackingAllowed, setMetaUser, trackMeta } from './metaAdapter';
+import { askTrackingPermission, canAskTracking, trackingAllowedWithoutAsking } from './trackingPermission';
 
 /**
  * The one place screens report what happened. Each tool behind it (Meta today, PostHog when
@@ -22,7 +22,11 @@ const baseProps = (): AnalyticsProps => ({
 export const analytics = {
   events: ANALYTICS_EVENTS,
 
-  /** Call once the user is signed in and the app is on screen. Asks the iOS tracking question if needed. */
+  /**
+   * Call once the user is signed in and the app is on screen. Starts Meta with the tracking
+   * answer the user already gave (none yet: tracking off). The iOS question itself waits for
+   * the first sale, see askTracking.
+   */
   async start(userId: string): Promise<void> {
     currentUserId = userId;
     if (started) {
@@ -31,10 +35,17 @@ export const analytics = {
     }
     started = true;
     if (isMetaConfigured) {
-      const allowed = await askTrackingPermission();
+      const allowed = await trackingAllowedWithoutAsking();
       initMeta(allowed);
       setMetaUser(userId);
     }
+  },
+
+  /** Asks the iOS tracking question if it has not been answered on this device. */
+  async askTracking(): Promise<void> {
+    if (!(await canAskTracking())) return;
+    const allowed = await askTrackingPermission();
+    setMetaTrackingAllowed(allowed);
   },
 
   /** Sign-out: later events carry no user id. */

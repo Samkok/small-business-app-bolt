@@ -20,6 +20,7 @@ import { ReferralProvider } from '@/src/context/ReferralContext';
 import { NetworkBanner } from '@/src/components/ui/NetworkBanner';
 import { PendingSalesSyncModal } from '@/src/components/sales/PendingSalesSyncModal';
 import { ErrorBoundary } from '@/src/components/ErrorBoundary';
+import { useOtaUpdatePrompt } from '@/src/hooks/useOtaUpdatePrompt';
 import '@/src/locales';
 
 // The app keeps its own light/dark setting, so the status bar must follow it, not the phone:
@@ -27,6 +28,12 @@ import '@/src/locales';
 function ThemedStatusBar() {
   const { isDark } = useTheme();
   return <StatusBar style={isDark ? 'light' : 'dark'} />;
+}
+
+// Checks for over-the-air updates and offers a restart once one is downloaded
+function OtaUpdatePrompt() {
+  useOtaUpdatePrompt();
+  return null;
 }
 
 export default function RootLayout() {
@@ -67,6 +74,7 @@ export default function RootLayout() {
                             <NetworkBanner />
                             <PendingSalesSyncModal />
                             <ThemedStatusBar />
+                            <OtaUpdatePrompt />
                           </InstantCheckoutProvider>
                         </CartProvider>
                       </NotificationProvider>

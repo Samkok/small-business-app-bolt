@@ -23,7 +23,7 @@ import { Button } from '@/src/components/ui/Button';
 import { ImageUpload } from '@/src/components/ui/ImageUpload';
 import { FormSuccessMessage } from '@/src/components/ui/FormSuccessMessage';
 import { storageService } from '@/src/services/storage';
-import { Building2, Briefcase, LogOut, UserPlus, RefreshCw, CircleCheck as CheckCircle, ChevronLeft } from 'lucide-react-native';
+import { Building2, Briefcase, LogOut, UserPlus } from 'lucide-react-native';
 import { useSubscription } from '@/src/context/SubscriptionContext';
 import { businessNameSchema } from '@/src/lib/validation';
 import { FieldStatus } from '@/src/hooks/useFormValidation';
@@ -52,7 +52,7 @@ export default function BusinessOnboardingScreen() {
 
   const validateBusinessName = (value: string) => {
     if (!value.trim()) {
-      setBusinessNameError('Please enter a business name');
+      setBusinessNameError(t('onboarding.nameRequired'));
       setBusinessNameStatus('error');
       return false;
     }
@@ -270,19 +270,14 @@ export default function BusinessOnboardingScreen() {
           <Text style={[styles.subtitle, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
             {t('onboarding.greeting', { name: userProfile?.full_name || '' })}
           </Text>
-
-          <View style={[styles.refreshHint, { backgroundColor: isDark ? '#1f2937' : '#f3f4f6' }]}>
-            <RefreshCw size={16} color={isDark ? '#9ca3af' : '#6b7280'} />
-            <Text style={[styles.refreshHintText, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
-              {t('onboarding.pullToRefresh', 'Pull down to check if you\'ve been added to a business')}
-            </Text>
-          </View>
         </View>
 
+        {/* Most people arriving here own a shop, so creating the business comes first; joining
+            someone else's team and signing out are small links underneath. */}
         <Card style={styles.card}>
           <FormSuccessMessage
             visible={createSuccess}
-            message="Business created successfully! Taking you to your dashboard..."
+            message={t('onboarding.created')}
           />
 
           {!createSuccess && (
@@ -291,81 +286,70 @@ export default function BusinessOnboardingScreen() {
                 <Briefcase size={24} color="#2563eb" style={styles.infoIcon} />
                 <View style={styles.infoText}>
                   <Text style={[styles.infoTitle, { color: isDark ? '#f9fafb' : '#111827' }]}>
-                    Create Your Business
+                    {t('onboarding.createTitle')}
                   </Text>
                   <Text style={[styles.infoDescription, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-                    A business represents your company or store in the app. You can manage products, sales, customers, and more within each business.
+                    {t('onboarding.createDescription')}
                   </Text>
                 </View>
               </View>
 
               <View style={[styles.divider, { backgroundColor: isDark ? '#374151' : '#e5e7eb' }]} />
 
+              <Input
+                label={t('onboarding.nameLabel')}
+                value={businessName}
+                onChangeText={handleBusinessNameChange}
+                onBlur={handleBusinessNameBlur}
+                placeholder={t('onboarding.namePlaceholder')}
+                autoCapitalize="words"
+                required
+                error={businessNameTouched ? businessNameError || undefined : undefined}
+                validationStatus={businessNameTouched ? businessNameStatus : 'idle'}
+                hint={t('onboarding.nameHint')}
+                successMessage={t('onboarding.nameGood')}
+              />
+
               <ImageUpload
                 value={businessImageUrl}
                 onImageSelect={handleImageSelect}
                 onImageRemove={handleImageRemove}
                 loading={imageLoading}
-                placeholder="Upload business logo (optional)"
-                label="Business Logo"
-              />
-
-              <Input
-                label="Business Name"
-                value={businessName}
-                onChangeText={handleBusinessNameChange}
-                onBlur={handleBusinessNameBlur}
-                placeholder="e.g. My Shop, Fresh Bakery"
-                autoCapitalize="words"
-                required
-                error={businessNameTouched ? businessNameError || undefined : undefined}
-                validationStatus={businessNameTouched ? businessNameStatus : 'idle'}
-                hint="This is how your business will appear in the app"
-                successMessage="Great name!"
+                placeholder={t('onboarding.logoPlaceholder')}
+                label={t('onboarding.logoLabel')}
               />
 
               <Button
-                title="Create Business"
+                title={t('onboarding.createButton')}
                 onPress={handleCreateBusiness}
                 loading={loading}
                 disabled={refreshing || loading}
                 style={styles.createButton}
               />
 
-              <View style={styles.alternativeActions}>
-                <Text style={[styles.orText, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
-                  or
-                </Text>
-
-                <TouchableOpacity
-                  style={[styles.secondaryButton, { borderColor: isDark ? '#374151' : '#e5e7eb' }]}
-                  onPress={handleJoinBusiness}
-                >
-                  <UserPlus size={20} color={isDark ? '#d1d5db' : '#6b7280'} />
-                  <Text style={[styles.secondaryButtonText, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-                    {t('onboarding.requestJoin', 'Request to Join a Business')}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={[styles.secondaryButton, { borderColor: isDark ? '#374151' : '#e5e7eb' }]}
-                  onPress={handleBackToLogin}
-                >
-                  <LogOut size={20} color={isDark ? '#d1d5db' : '#6b7280'} />
-                  <Text style={[styles.secondaryButtonText, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-                    Back to Login
-                  </Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.footer}>
-                <Text style={[styles.footerText, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-                  You can create additional businesses later from the settings.
-                </Text>
-              </View>
+              <Text style={[styles.footerText, styles.laterNote, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
+                {t('onboarding.laterNote')}
+              </Text>
             </>
           )}
         </Card>
+
+        {!createSuccess && (
+          <View style={styles.alternativeActions}>
+            <TouchableOpacity style={styles.linkRow} onPress={handleJoinBusiness} accessibilityRole="button">
+              <UserPlus size={18} color={isDark ? '#9ca3af' : '#6b7280'} />
+              <Text style={[styles.linkText, { color: isDark ? '#d1d5db' : '#4b5563' }]}>
+                {t('onboarding.joinLink')}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.linkRow} onPress={handleBackToLogin} accessibilityRole="button">
+              <LogOut size={18} color={isDark ? '#9ca3af' : '#6b7280'} />
+              <Text style={[styles.linkText, { color: isDark ? '#d1d5db' : '#4b5563' }]}>
+                {t('common.signOut', 'Sign Out')}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        )}
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -403,20 +387,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     lineHeight: 24,
   },
-  refreshHint: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 16,
-    borderRadius: 20,
-    marginTop: 16,
-    gap: 8,
-  },
-  refreshHintText: {
-    fontSize: 12,
-    fontStyle: 'italic',
-  },
   card: {
     maxWidth: 500,
     width: '100%',
@@ -451,33 +421,23 @@ const styles = StyleSheet.create({
     marginTop: 8,
   },
   alternativeActions: {
-    marginTop: 24,
+    marginTop: 20,
     alignItems: 'center',
+    gap: 4,
   },
-  orText: {
-    fontSize: 14,
-    fontWeight: '500',
-    marginBottom: 16,
-  },
-  secondaryButton: {
+  linkRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
-    width: '100%',
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    borderWidth: 1,
-    borderRadius: 8,
-    marginBottom: 12,
     gap: 8,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
   },
-  secondaryButtonText: {
-    fontSize: 15,
+  linkText: {
+    fontSize: 14,
     fontWeight: '500',
   },
-  footer: {
-    marginTop: 24,
-    alignItems: 'center',
+  laterNote: {
+    marginTop: 16,
   },
   footerText: {
     fontSize: 12,

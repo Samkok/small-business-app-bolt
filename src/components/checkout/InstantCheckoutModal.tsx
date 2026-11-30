@@ -46,6 +46,8 @@ import { useCurrency } from '@/src/hooks/useCurrency';
 import { unitService, ProductUnit, Unit } from '@/src/services/units';
 import { saleEvents } from '@/src/lib/saleEvents';
 import { SheetModal } from '@/src/components/ui/SheetModal';
+import { afterSaleRecorded } from '@/src/services/postSalePrompts';
+import ProductForm from '@/src/components/products/ProductForm';
 
 const PAYMENT_METHODS = [
   { value: 'cash', label: 'Cash' },
@@ -84,6 +86,10 @@ export function InstantCheckoutModal() {
   const [saving, setSaving] = useState(false);
   const [showProductSelector, setShowProductSelector] = useState(false);
   const [products, setProducts] = useState<any[]>([]);
+  // Products the business has at all, read when none are in stock: tells "nothing added yet"
+  // apart from "everything sold out" in the picker
+  const [catalogCount, setCatalogCount] = useState<number | null>(null);
+  const [showProductForm, setShowProductForm] = useState(false);
   const [unitPricesMap, setUnitPricesMap] = useState<Record<string, ProductUnit[]>>({});
   const [unitsMap, setUnitsMap] = useState<Record<string, Unit[]>>({});
   const [loadingProducts, setLoadingProducts] = useState(false);
@@ -148,6 +154,9 @@ export function InstantCheckoutModal() {
     try {
       const productsData = await productService.getInStockProducts(currentBusiness.id);
       setProducts(productsData);
+      if (productsData.length === 0) {
+        productService.getProductsCount(currentBusiness.id).then(setCatalogCount).catch(() => setCatalogCount(null));
+      }
 
       const upMap: Record<string, ProductUnit[]> = {};
       const uMap: Record<string, Unit[]> = {};
@@ -484,6 +493,7 @@ export function InstantCheckoutModal() {
         saleEvents.emitRecorded();
         await refreshSalesCount();
         void analytics.saleCompleted(user.id, currentBusiness.id, false);
+        afterSaleRecorded();
 
         const customerName = session.customer_id !== guestCustomer.id
           ? session.customer_name || 'Customer'
@@ -940,7 +950,35 @@ export function InstantCheckoutModal() {
         }}
         footerLabel={pickerItemCount > 0 ? `Done · ${pickerItemCount} ${pickerItemCount === 1 ? 'item' : 'items'}` : 'Done'}
         onFooterPress={() => setShowProductSelector(false)}
+        emptyState={{
+          title: catalogCount ? t('productPicker.outOfStockTitle') : t('productPicker.noProductsTitle'),
+          message: catalogCount ? t('productPicker.outOfStockMessage') : t('productPicker.noProductsMessage'),
+          actionLabel: t('productPicker.addProduct'),
+          onAction: () => {
+            setShowProductSelector(false);
+            setTimeout(() => setShowProductForm(true), 300);
+          },
+        }}
       />
+
+      {/* New product from the empty picker; back to the picker once saved or cancelled */}
+      <SheetModal
+        visible={showProductForm}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => setShowProductForm(false)}
+      >
+        <ProductForm
+          onSave={() => {
+            setShowProductForm(false);
+            setTimeout(() => setShowProductSelector(true), 300);
+          }}
+          onCancel={() => {
+            setShowProductForm(false);
+            setTimeout(() => setShowProductSelector(true), 300);
+          }}
+        />
+      </SheetModal>
 
       {/* Barcode Scanner Modal */}
       <SheetModal

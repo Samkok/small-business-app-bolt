@@ -30,7 +30,8 @@
     "retry": "重试",
     "reload": "重新加载",
     "somethingWentWrong": "出现问题。请重试。",
-    "understood": "明白了"
+    "understood": "明白了",
+    "signOut": "退出登录"
   },
   "auth": {
     "signIn": "登录",
@@ -85,7 +86,8 @@
     "topProductsMonth": "本月热销产品",
     "topCustomersMonth": "本月重要客户",
     "sold": "已售",
-    "orders": "订单"
+    "orders": "订单",
+    "welcome": "欢迎"
   },
   "inventory": {
     "title": "库存",
@@ -803,7 +805,20 @@
     "requestJoin": "申请加入企业",
     "joinBusinessTitle": "在等待邀请吗？",
     "joinBusinessMessage": "请让您的企业管理员使用您的电子邮件地址将您添加为团队成员。添加后，下拉刷新即可自动看到企业。",
-    "signOutConfirm": "确定要退出登录吗？"
+    "signOutConfirm": "确定要退出登录吗？",
+    "createTitle": "创建您的企业",
+    "createDescription": "您在应用中的店铺。产品、销售、客户和收据都在这里管理。",
+    "nameLabel": "企业名称",
+    "namePlaceholder": "例如：我的小店、新鲜面包坊",
+    "nameHint": "显示在收据顶部",
+    "nameGood": "好名字！",
+    "nameRequired": "请输入企业名称",
+    "logoLabel": "标志（可选）",
+    "logoPlaceholder": "添加标志，或稍后在设置中添加",
+    "createButton": "创建企业",
+    "laterNote": "您可以稍后在设置中修改这些信息并添加更多企业。",
+    "joinLink": "要加入别人的企业？",
+    "created": "企业已创建！正在前往仪表板..."
   },
   "referral": {
     "shareTitle": "加入 BizManage",
@@ -967,5 +982,46 @@
         "total_amount": "总额"
       }
     }
+  },
+  "appUpdate": {
+    "readyTitle": "更新已就绪",
+    "readyMessage": "应用的新版本已下载。立即重启即可使用，或在下次打开应用时自动生效。",
+    "restart": "立即重启",
+    "later": "稍后"
+  },
+  "productForm": {
+    "stockHint": "您现在有多少。库存为 0 的产品无法销售。",
+    "moreDetails": "更多详情",
+    "moreDetailsHint": "条形码、成本、照片、单位、低库存提醒",
+    "fewerDetails": "收起详情",
+    "importPromptTitle": "产品已添加",
+    "importPromptMessage": "这是从供应商那里买的吗？记录一次进货：填写买了多少、付了多少钱，应用会为您算出库存和单位成本，运费和其他费用也包括在内。",
+    "importPromptStockNote": "您已填写库存 {{count}}。进货会在此基础上增加，所以只记录尚未计入的货物。",
+    "importPromptRecord": "记录进货",
+    "importPromptLater": "以后再说"
+  },
+  "productPicker": {
+    "noProductsTitle": "还没有产品",
+    "noProductsMessage": "添加您销售的商品及数量，它就会出现在这里。",
+    "outOfStockTitle": "全部缺货",
+    "outOfStockMessage": "库存为 0 的产品无法销售。请在库存中补货，或添加新产品。",
+    "addProduct": "添加产品"
+  },
+  "getStarted": {
+    "title": "开始使用",
+    "progress": "已完成 {{done}}/{{total}}",
+    "hide": "隐藏",
+    "productTitle": "添加产品",
+    "productHint": "名称、价格和您现有的数量",
+    "saleTitle": "记录第一笔销售",
+    "saleHint": "您的收入和利润从这里开始统计",
+    "receiptTitle": "设置收据",
+    "receiptHint": "添加电话和收款二维码，让客户知道如何付款"
+  },
+  "postSalePrompt": {
+    "title": "接收通知？",
+    "message": "开启通知，及时了解新的在线订单和团队记录的销售。",
+    "notNow": "以后再说",
+    "turnOn": "开启"
   }
 }

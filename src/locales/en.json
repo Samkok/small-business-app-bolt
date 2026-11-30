@@ -35,7 +35,8 @@
     "all": "All",
     "reset": "Reset",
     "apply": "Apply",
-    "understood": "Understood"
+    "understood": "Understood",
+    "signOut": "Sign Out"
   },
   "auth": {
     "signIn": "Sign In",
@@ -90,7 +91,8 @@
     "topProductsMonth": "Top Products This Month",
     "topCustomersMonth": "Top Customers This Month",
     "sold": "sold",
-    "orders": "orders"
+    "orders": "orders",
+    "welcome": "Welcome"
   },
   "inventory": {
     "title": "Inventory",
@@ -821,7 +823,20 @@
     "requestJoin": "Request to Join a Business",
     "joinBusinessTitle": "Waiting for an Invite?",
     "joinBusinessMessage": "Ask your business admin to add you as a team member using your email address. Once added, pull down to refresh and the business will appear automatically.",
-    "signOutConfirm": "Are you sure you want to sign out and return to login?"
+    "signOutConfirm": "Are you sure you want to sign out and return to login?",
+    "createTitle": "Create your business",
+    "createDescription": "Your shop or store in the app. Products, sales, customers and receipts all live inside it.",
+    "nameLabel": "Business name",
+    "namePlaceholder": "e.g. My Shop, Fresh Bakery",
+    "nameHint": "Shown at the top of your receipts",
+    "nameGood": "Great name!",
+    "nameRequired": "Please enter a business name",
+    "logoLabel": "Logo (optional)",
+    "logoPlaceholder": "Add a logo, or do it later in Settings",
+    "createButton": "Create business",
+    "laterNote": "You can change these and add more businesses later in Settings.",
+    "joinLink": "Joining someone else's business?",
+    "created": "Business created! Taking you to your dashboard..."
   },
   "referral": {
     "shareTitle": "Join BizManage",
@@ -985,5 +1000,46 @@
         "total_amount": "Total"
       }
     }
+  },
+  "appUpdate": {
+    "readyTitle": "Update ready",
+    "readyMessage": "A new version of the app has been downloaded. Restart now to use it, or it will apply the next time you open the app.",
+    "restart": "Restart now",
+    "later": "Later"
+  },
+  "productForm": {
+    "stockHint": "How many you have now. A product with 0 in stock cannot be sold.",
+    "moreDetails": "More details",
+    "moreDetailsHint": "Barcode, cost, photo, units, low-stock alert",
+    "fewerDetails": "Fewer details",
+    "importPromptTitle": "Product added",
+    "importPromptMessage": "Bought this from a supplier? Record a stock import: enter how many you bought and what you paid, and the app works out the stock and the cost per unit for you, delivery and other costs included.",
+    "importPromptStockNote": "You entered {{count}} in stock. An import adds to that, so record only goods not counted yet.",
+    "importPromptRecord": "Record import",
+    "importPromptLater": "Not now"
+  },
+  "productPicker": {
+    "noProductsTitle": "No products yet",
+    "noProductsMessage": "Add something you sell, with how many you have, and it will show up here.",
+    "outOfStockTitle": "Everything is out of stock",
+    "outOfStockMessage": "Products with 0 in stock cannot be sold. Add stock in Inventory, or add a new product.",
+    "addProduct": "Add product"
+  },
+  "getStarted": {
+    "title": "Get started",
+    "progress": "{{done}} of {{total}} done",
+    "hide": "Hide",
+    "productTitle": "Add a product",
+    "productHint": "Its name, price and how many you have",
+    "saleTitle": "Record your first sale",
+    "saleHint": "Your totals and profit start from here",
+    "receiptTitle": "Set up your receipt",
+    "receiptHint": "Add your phone and payment QR so customers know how to pay"
+  },
+  "postSalePrompt": {
+    "title": "Get notified?",
+    "message": "Turn on notifications to hear about new online orders and sales your team records.",
+    "notNow": "Not now",
+    "turnOn": "Turn on"
   }
 }

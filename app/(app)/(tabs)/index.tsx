@@ -18,6 +18,7 @@ import { Card } from '@/src/components/ui/Card';
 import { LoadingSpinner } from '@/src/components/ui/LoadingSpinner';
 import { SkeletonDashboardStats, SkeletonCard, SkeletonLoader } from '@/src/components/ui/SkeletonLoader';
 import ProductForm from '@/src/components/products/ProductForm';
+import ImportStockForm from '@/src/components/inventory/ImportStockForm';
 import CustomerForm from '@/src/components/customers/CustomerForm';
 import SalesForm from '@/src/components/sales/SalesForm';
 import { DollarSign, TrendingUp, TrendingDown, Package, TriangleAlert as AlertTriangle, Users, ShoppingCart, Plus, Receipt, Calculator, ChartBar as BarChart, Bell, Share2 } from 'lucide-react-native';
@@ -34,6 +35,7 @@ import { useCurrencyContext } from '@/src/context/CurrencyContext';
 import { CurrencyDropdown } from '@/src/components/ui/CurrencyDropdown';
 import { OnlineMenuButton } from '@/src/components/menu/OnlineMenuButton';
 import { SheetModal } from '@/src/components/ui/SheetModal';
+import { GetStartedCard, useGetStartedProgress } from '@/src/components/dashboard/GetStartedCard';
 
 interface DashboardStats {
   todayRevenue: number;
@@ -73,6 +75,8 @@ export default function DashboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showProductForm, setShowProductForm] = useState(false);
+  // "Record import" after creating a product opens the import form with it
+  const [importProduct, setImportProduct] = useState<any>(null);
   const [showCustomerForm, setShowCustomerForm] = useState(false);
   const [showSalesForm, setShowSalesForm] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(new Date());
@@ -81,7 +85,12 @@ export default function DashboardScreen() {
 
   const { t } = useTranslation();
   const { isDark } = useTheme();
-  const { currentBusiness } = useAuth();
+  const { currentBusiness, user } = useAuth();
+  // First-run checklist and greeting: a business with no sales yet is new, not "back"
+  const getStarted = useGetStartedProgress(currentBusiness?.id);
+  const welcomeLabel = getStarted.loaded && getStarted.saleCount === 0 ? t('dashboard.welcome') : t('dashboard.welcomeBack');
+  const isOwner = !!user?.id && currentBusiness?.owner_user_id === user.id;
+  const receiptDone = !!(currentBusiness?.receipt_phone || currentBusiness?.receipt_address || currentBusiness?.receipt_payment_note || currentBusiness?.receipt_payment_qr_url);
   const { unreadCount } = useNotifications();
   const { isConnected, wasOffline } = useNetwork();
   const { formatPrice, getSymbol, currencies, defaultCurrency } = useCurrencyContext();
@@ -198,6 +207,12 @@ export default function DashboardScreen() {
   const handleProductSave = () => {
     setShowProductForm(false);
     loadDashboardData(); // Refresh stats
+    getStarted.reload();
+  };
+
+  const handleImportDone = () => {
+    setImportProduct(null);
+    loadDashboardData();
   };
 
   const handleCustomerSave = () => {
@@ -320,7 +335,7 @@ export default function DashboardScreen() {
       <View style={[styles.container, { backgroundColor: isDark ? '#111827' : '#f9fafb' }]}>
         <View style={styles.header}>
           <Text style={[styles.welcomeText, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-            {t('dashboard.welcomeBack')},
+            {welcomeLabel},
           </Text>
           <Text style={[styles.businessName, { color: isDark ? '#f9fafb' : '#111827' }]} numberOfLines={1}>
             {currentBusiness?.business_name || t('dashboard.businessOwner')}
@@ -354,7 +369,7 @@ export default function DashboardScreen() {
       <View style={[styles.container, { backgroundColor: isDark ? '#111827' : '#f9fafb' }]}>
         <View style={styles.header}>
           <Text style={[styles.welcomeText, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-            {t('dashboard.welcomeBack')},
+            {welcomeLabel},
           </Text>
           <Text style={[styles.businessName, { color: isDark ? '#f9fafb' : '#111827' }]} numberOfLines={1}>
             {currentBusiness?.business_name || t('dashboard.businessOwner')}
@@ -401,7 +416,7 @@ export default function DashboardScreen() {
       <View style={styles.header}>
         <View style={styles.headerLeft}>
           <Text style={[styles.welcomeText, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-            {t('dashboard.welcomeBack')},
+            {welcomeLabel},
           </Text>
           <Text style={[styles.businessName, { color: isDark ? '#f9fafb' : '#111827' }]} numberOfLines={1}>
             {currentBusiness?.business_name || t('dashboard.businessOwner')}
@@ -437,6 +452,17 @@ export default function DashboardScreen() {
           </View>
         </View>
       </View>
+
+      {isOwner && currentBusiness?.id && (
+        <GetStartedCard
+          businessId={currentBusiness.id}
+          progress={getStarted}
+          receiptDone={receiptDone}
+          onAddProduct={() => setShowProductForm(true)}
+          onRecordSale={() => openInstantCheckoutModal()}
+          onSetUpReceipt={() => router.push('/settings/business')}
+        />
+      )}
 
       <OnlineMenuButton />
 
@@ -599,8 +625,24 @@ export default function DashboardScreen() {
       >
         <ProductForm
           onSave={handleProductSave}
+          onRecordImport={setImportProduct}
           onCancel={() => setShowProductForm(false)}
         />
+      </SheetModal>
+
+      <SheetModal
+        visible={!!importProduct}
+        animationType="slide"
+        presentationStyle="pageSheet"
+      >
+        {importProduct && (
+          <ImportStockForm
+            key={importProduct.id}
+            initialProduct={importProduct}
+            onComplete={handleImportDone}
+            onCancel={() => setImportProduct(null)}
+          />
+        )}
       </SheetModal>
 
       <SheetModal

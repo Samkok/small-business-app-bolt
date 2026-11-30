@@ -16,7 +16,7 @@ import { Card } from '@/src/components/ui/Card';
 import Input from '@/src/components/ui/Input';
 import { Button } from '@/src/components/ui/Button';
 import { ImageUpload } from '@/src/components/ui/ImageUpload';
-import { X, Package, DollarSign, FileText, ChartBar as BarChart3, Barcode, ChevronDown, Layers, Plus, Pencil, RefreshCw, RotateCcw } from 'lucide-react-native';
+import { X, Package, DollarSign, FileText, ChartBar as BarChart3, Barcode, ChevronDown, ChevronUp, Layers, Plus, Pencil, RefreshCw, RotateCcw } from 'lucide-react-native';
 import { productService } from '@/src/services/products';
 import { stockAdjustmentService } from '@/src/services/stockAdjustments';
 import { productCostService } from '@/src/services/productCost';
@@ -33,6 +33,10 @@ interface ProductFormProps {
   product?: any;
   onSave: (product: any) => void;
   onCancel: () => void;
+  /** When given, a newly created product ends with "Record import?" instead of "Success": an
+   * import fills stock and the cost per unit (landed cost) without typing them. The host closes
+   * the form in onSave and opens its import form with this product. */
+  onRecordImport?: (product: any) => void;
 }
 
 /** Whole numbers only: stock counts. */
@@ -44,11 +48,15 @@ const decimalOnly = (value: string) => {
   return dot === -1 ? cleaned : cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, '');
 };
 
-export default function ProductForm({ product: productProp, onSave, onCancel }: ProductFormProps) {
+export default function ProductForm({ product: productProp, onSave, onCancel, onRecordImport }: ProductFormProps) {
   // A product found by scanning its barcode while adding: the form then edits it instead.
   // Reset drops it and starts a new product again.
   const [loadedProduct, setLoadedProduct] = useState<any>(null);
   const product = loadedProduct ?? productProp;
+  // A new product opens with only what a first sale needs (name, price, stock); the rest sits
+  // under "More details". Editing shows everything.
+  const [showDetails, setShowDetails] = useState(false);
+  const compact = !product && !showDetails;
   // bumped by Reset so the populate effects run again for the original product
   const [resetTick, setResetTick] = useState(0);
   const [name, setName] = useState('');
@@ -248,9 +256,10 @@ export default function ProductForm({ product: productProp, onSave, onCancel }: 
 
   const validateBarcode = (value: string): boolean => {
     const cleaned = value.trim();
+    // Optional: a product saved without one gets a generated barcode (see handleSave)
     if (!cleaned) {
-      setBarcodeError('Barcode is required');
-      return false;
+      setBarcodeError('');
+      return true;
     }
     if (!/^[0-9A-Za-z\-]+$/.test(cleaned)) {
       setBarcodeError('Barcode may only contain letters, digits, and hyphens');
@@ -435,11 +444,23 @@ export default function ProductForm({ product: productProp, onSave, onCancel }: 
       return;
     }
 
-    // Single-unit mode: the product itself owns the barcode
+    // Single-unit mode: the product itself owns the barcode. Most small shops have none, so an
+    // empty field gets a generated one (the column is NOT NULL and scanning needs a code).
+    let singleBarcode = barcode.trim();
     if (!isMultiUnit) {
       if (!validateBarcode(barcode)) {
-        Alert.alert('Error', barcodeError || 'Product barcode is required');
+        Alert.alert('Error', barcodeError || 'Barcodes may only contain letters, digits and hyphens');
         return;
+      }
+      if (!singleBarcode && currentBusiness?.id) {
+        try {
+          singleBarcode = await productService.generateBarcode(currentBusiness.id);
+          setBarcode(singleBarcode);
+        } catch (error) {
+          console.error('Error generating barcode:', error);
+          Alert.alert('Error', 'Could not create a barcode for the product. Check your connection and try again.');
+          return;
+        }
       }
     }
 
@@ -545,7 +566,7 @@ export default function ProductForm({ product: productProp, onSave, onCancel }: 
       // In multi-unit mode, the product-level barcode is not used for scanning
       // (each unit variant carries its own). We still persist something to
       // satisfy the NOT NULL column by reusing the base unit's barcode.
-      let productBarcode = barcode.trim();
+      let productBarcode = singleBarcode;
       if (isMultiUnit) {
         const baseUnit = units.find(u => u.is_base_unit) || units[units.length - 1];
         productBarcode = (effectiveUnitBarcodes[baseUnit.id] || '').trim();
@@ -624,7 +645,17 @@ export default function ProductForm({ product: productProp, onSave, onCancel }: 
         await unitService.setProductUnits(savedProduct.id, currentBusiness.id, rows);
       }
 
-      Alert.alert('Success', `Product ${product ? 'updated' : 'created'} successfully`);
+      if (!product && onRecordImport && savedProduct?.id) {
+        const created = savedProduct;
+        const message = t('productForm.importPromptMessage')
+          + (stockValue > 0 ? `\n\n${t('productForm.importPromptStockNote', { count: stockValue })}` : '');
+        Alert.alert(t('productForm.importPromptTitle'), message, [
+          { text: t('productForm.importPromptLater'), style: 'cancel' },
+          { text: t('productForm.importPromptRecord'), onPress: () => onRecordImport(created) },
+        ]);
+      } else {
+        Alert.alert('Success', `Product ${product ? 'updated' : 'created'} successfully`);
+      }
       onSave(savedProduct);
     } catch (error: any) {
       console.error('Error saving product:', error);
@@ -679,13 +710,13 @@ export default function ProductForm({ product: productProp, onSave, onCancel }: 
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <Card style={styles.form}>
           {/* Image Upload */}
-          <ImageUpload
+          {!compact && <ImageUpload
             value={imageUrl}
             onImageSelect={handleImageSelect}
             onImageRemove={handleImageRemove}
             loading={imageLoading}
             placeholder="Upload product image"
-          />
+          />}
 
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
@@ -706,15 +737,14 @@ export default function ProductForm({ product: productProp, onSave, onCancel }: 
               <Text style={[styles.hintText, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
                 This shared name will be shown with each variant, e.g. "{(name || 'Coca-Cola 500ml')} (Box)".
               </Text>
-            ) : (
+            ) : compact ? null : (
               <View>
                 <Input
-                  label="Barcode"
+                  label="Barcode (optional)"
                   value={barcode}
                   onChangeText={handleBarcodeChange}
                   onBlur={() => { if (validateBarcode(barcode)) void checkTypedBarcode(barcode); }}
-                  placeholder="Scan or enter barcode"
-                  required
+                  placeholder="Scan, type, or leave empty to generate one"
                 />
                 {barcodeError ? (
                   <Text style={styles.barcodeErrorText}>{barcodeError}</Text>
@@ -803,7 +833,7 @@ export default function ProductForm({ product: productProp, onSave, onCancel }: 
               keyboardType="decimal-pad"
               required
             />
-            {(!product || !isStaff) && (
+            {!compact && (!product || !isStaff) && (
               <Input
                 label={isMultiUnit ? 'Cost per base unit' : 'Cost per unit'}
                 value={cost}
@@ -869,19 +899,33 @@ export default function ProductForm({ product: productProp, onSave, onCancel }: 
                   onChangeText={(v: string) => setCurrentStock(digitsOnly(v))}
                   placeholder="0"
                   keyboardType="number-pad"
-                  hint={product ? 'Changes are recorded as a count correction' : undefined}
+                  hint={product ? 'Changes are recorded as a count correction' : (compact ? t('productForm.stockHint') : undefined)}
                 />
-                <Input
+                {!compact && <Input
                   label="Minimum Stock Level"
                   value={minStockLevel}
                   onChangeText={(v: string) => setMinStockLevel(digitsOnly(v))}
                   placeholder="0"
                   keyboardType="number-pad"
-                />
+                />}
               </>
             )}
           </View>
 
+          {compact ? (
+            <TouchableOpacity
+              style={[styles.moreDetailsButton, { borderColor: isDark ? '#374151' : '#e5e7eb' }]}
+              onPress={() => setShowDetails(true)}
+              accessibilityRole="button"
+            >
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.moreDetailsTitle, { color: '#2563eb' }]}>{t('productForm.moreDetails')}</Text>
+                <Text style={[styles.moreDetailsHint, { color: isDark ? '#9ca3af' : '#6b7280' }]}>{t('productForm.moreDetailsHint')}</Text>
+              </View>
+              <ChevronDown size={20} color="#2563eb" />
+            </TouchableOpacity>
+          ) : (
+          <>
           <View style={styles.section}>
             <View style={styles.sectionHeader}>
               <Layers size={20} color="#0891b2" />
@@ -1059,6 +1103,14 @@ export default function ProductForm({ product: productProp, onSave, onCancel }: 
               numberOfLines={4}
             />
           </View>
+          {!product && !selectedUnitGroupId && (
+            <TouchableOpacity style={styles.fewerDetailsButton} onPress={() => setShowDetails(false)} accessibilityRole="button">
+              <Text style={[styles.moreDetailsTitle, { color: '#2563eb' }]}>{t('productForm.fewerDetails')}</Text>
+              <ChevronUp size={18} color="#2563eb" />
+            </TouchableOpacity>
+          )}
+          </>
+          )}
         </Card>
       </ScrollView>
 
@@ -1211,6 +1263,10 @@ export default function ProductForm({ product: productProp, onSave, onCancel }: 
 }
 
 const styles = StyleSheet.create({
+  moreDetailsButton: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 10, padding: 14, marginTop: 4 },
+  moreDetailsTitle: { fontSize: 15, fontWeight: '600' },
+  moreDetailsHint: { fontSize: 12, marginTop: 2 },
+  fewerDetailsButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12 },
   container: {
     flex: 1,
   },
