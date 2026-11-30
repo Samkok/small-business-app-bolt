@@ -44,6 +44,8 @@ import { SheetModal } from '@/src/components/ui/SheetModal';
 interface ImportStockFormProps {
   onComplete: () => void;
   onCancel: () => void;
+  /** Opens with this product already on the list (just created, or picked on Low Stock). */
+  initialProduct?: { id: string } | null;
 }
 
 // Stable key for a line item (product + optional unit)
@@ -61,7 +63,7 @@ function prefilledUnitCost(product: any, conversionFactor?: number | null): numb
   return parseFloat(perImportUnit.toFixed(4));
 }
 
-export default function ImportStockForm({ onComplete, onCancel }: ImportStockFormProps) {
+export default function ImportStockForm({ onComplete, onCancel, initialProduct }: ImportStockFormProps) {
   const [products, setProducts] = useState<any[]>([]);
   const [filteredProducts, setFilteredProducts] = useState<any[]>([]);
   const [selectedItems, setSelectedItems] = useState<BatchImportItem[]>([]);
@@ -170,6 +172,14 @@ export default function ImportStockForm({ onComplete, onCancel }: ImportStockFor
       addSingleUnitProduct(product);
     }
   };
+
+  // Add the initial product once the list has loaded (the loaded row carries cost and unit group)
+  const initialAdded = useRef(false);
+  useEffect(() => {
+    if (productsLoading || initialAdded.current || !initialProduct?.id) return;
+    initialAdded.current = true;
+    void handleProductTap(products.find(p => p.id === initialProduct.id) ?? initialProduct);
+  }, [productsLoading, products, initialProduct]);
 
   const addSingleUnitProduct = (product: any) => {
     setSelectedItems(prev => {

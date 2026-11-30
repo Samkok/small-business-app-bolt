@@ -61,6 +61,8 @@ export default function InventoryScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [showProductForm, setShowProductForm] = useState(false);
   const [showImportForm, setShowImportForm] = useState(false);
+  // Product the import form opens with ("Record import" after creating it)
+  const [importProduct, setImportProduct] = useState<any>(null);
   const [showEditImportForm, setShowEditImportForm] = useState(false);
   const [showBarcodeScanner, setShowBarcodeScanner] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<any>(null);
@@ -448,7 +450,13 @@ export default function InventoryScreen() {
 
   const handleMultiImportComplete = () => {
     setShowImportForm(false);
+    setImportProduct(null);
     loadData();
+  };
+
+  const handleRecordImport = (product: any) => {
+    setImportProduct(product);
+    setShowImportForm(true);
   };
 
   const handleEditProduct = (product: any) => {
@@ -1541,6 +1549,7 @@ export default function InventoryScreen() {
         <ProductForm
           product={selectedProduct}
           onSave={handleProductSave}
+          onRecordImport={handleRecordImport}
           onCancel={() => {
             setShowProductForm(false);
             setSelectedProduct(null);
@@ -1554,8 +1563,13 @@ export default function InventoryScreen() {
         presentationStyle="pageSheet"
       >
         <ImportStockForm
+          key={importProduct?.id ?? 'import'}
+          initialProduct={importProduct}
           onComplete={handleMultiImportComplete}
-          onCancel={() => setShowImportForm(false)}
+          onCancel={() => {
+            setShowImportForm(false);
+            setImportProduct(null);
+          }}
         />
       </SheetModal>
 

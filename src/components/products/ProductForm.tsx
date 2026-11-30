@@ -33,6 +33,10 @@ interface ProductFormProps {
   product?: any;
   onSave: (product: any) => void;
   onCancel: () => void;
+  /** When given, a newly created product ends with "Record import?" instead of "Success": an
+   * import fills stock and the cost per unit (landed cost) without typing them. The host closes
+   * the form in onSave and opens its import form with this product. */
+  onRecordImport?: (product: any) => void;
 }
 
 /** Whole numbers only: stock counts. */
@@ -44,7 +48,7 @@ const decimalOnly = (value: string) => {
   return dot === -1 ? cleaned : cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, '');
 };
 
-export default function ProductForm({ product: productProp, onSave, onCancel }: ProductFormProps) {
+export default function ProductForm({ product: productProp, onSave, onCancel, onRecordImport }: ProductFormProps) {
   // A product found by scanning its barcode while adding: the form then edits it instead.
   // Reset drops it and starts a new product again.
   const [loadedProduct, setLoadedProduct] = useState<any>(null);
@@ -641,7 +645,17 @@ export default function ProductForm({ product: productProp, onSave, onCancel }: 
         await unitService.setProductUnits(savedProduct.id, currentBusiness.id, rows);
       }
 
-      Alert.alert('Success', `Product ${product ? 'updated' : 'created'} successfully`);
+      if (!product && onRecordImport && savedProduct?.id) {
+        const created = savedProduct;
+        const message = t('productForm.importPromptMessage')
+          + (stockValue > 0 ? `\n\n${t('productForm.importPromptStockNote', { count: stockValue })}` : '');
+        Alert.alert(t('productForm.importPromptTitle'), message, [
+          { text: t('productForm.importPromptLater'), style: 'cancel' },
+          { text: t('productForm.importPromptRecord'), onPress: () => onRecordImport(created) },
+        ]);
+      } else {
+        Alert.alert('Success', `Product ${product ? 'updated' : 'created'} successfully`);
+      }
       onSave(savedProduct);
     } catch (error: any) {
       console.error('Error saving product:', error);
@@ -771,7 +785,7 @@ export default function ProductForm({ product: productProp, onSave, onCancel }: 
               </Text>
             </View>
 
-            {!compact && <View style={styles.pickerRow}>
+            <View style={styles.pickerRow}>
               <Text style={[styles.pickerLabel, { color: isDark ? '#d1d5db' : '#374151' }]}>Currency</Text>
               <View style={styles.pickerActions}>
                 <TouchableOpacity
@@ -809,7 +823,7 @@ export default function ProductForm({ product: productProp, onSave, onCancel }: 
                   <Plus size={16} color="#2563eb" />
                 </TouchableOpacity>
               </View>
-            </View>}
+            </View>
 
             <Input
               label={isMultiUnit ? `Price per ${(units.find(u => u.is_base_unit)?.name || 'base unit')}` : 'Price'}

@@ -1010,8 +1010,13 @@
   "productForm": {
     "stockHint": "How many you have now. A product with 0 in stock cannot be sold.",
     "moreDetails": "More details",
-    "moreDetailsHint": "Barcode, cost, photo, units, currency, low-stock alert",
-    "fewerDetails": "Fewer details"
+    "moreDetailsHint": "Barcode, cost, photo, units, low-stock alert",
+    "fewerDetails": "Fewer details",
+    "importPromptTitle": "Product added",
+    "importPromptMessage": "Bought this from a supplier? Record a stock import: enter how many you bought and what you paid, and the app works out the stock and the cost per unit for you, delivery and other costs included.",
+    "importPromptStockNote": "You entered {{count}} in stock. An import adds to that, so record only goods not counted yet.",
+    "importPromptRecord": "Record import",
+    "importPromptLater": "Not now"
   },
   "productPicker": {
     "noProductsTitle": "No products yet",

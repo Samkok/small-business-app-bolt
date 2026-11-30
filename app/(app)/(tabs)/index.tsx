@@ -18,6 +18,7 @@ import { Card } from '@/src/components/ui/Card';
 import { LoadingSpinner } from '@/src/components/ui/LoadingSpinner';
 import { SkeletonDashboardStats, SkeletonCard, SkeletonLoader } from '@/src/components/ui/SkeletonLoader';
 import ProductForm from '@/src/components/products/ProductForm';
+import ImportStockForm from '@/src/components/inventory/ImportStockForm';
 import CustomerForm from '@/src/components/customers/CustomerForm';
 import SalesForm from '@/src/components/sales/SalesForm';
 import { DollarSign, TrendingUp, TrendingDown, Package, TriangleAlert as AlertTriangle, Users, ShoppingCart, Plus, Receipt, Calculator, ChartBar as BarChart, Bell, Share2 } from 'lucide-react-native';
@@ -74,6 +75,8 @@ export default function DashboardScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showProductForm, setShowProductForm] = useState(false);
+  // "Record import" after creating a product opens the import form with it
+  const [importProduct, setImportProduct] = useState<any>(null);
   const [showCustomerForm, setShowCustomerForm] = useState(false);
   const [showSalesForm, setShowSalesForm] = useState(false);
   const [selectedMonth, setSelectedMonth] = useState(new Date());
@@ -205,6 +208,11 @@ export default function DashboardScreen() {
     setShowProductForm(false);
     loadDashboardData(); // Refresh stats
     getStarted.reload();
+  };
+
+  const handleImportDone = () => {
+    setImportProduct(null);
+    loadDashboardData();
   };
 
   const handleCustomerSave = () => {
@@ -617,8 +625,24 @@ export default function DashboardScreen() {
       >
         <ProductForm
           onSave={handleProductSave}
+          onRecordImport={setImportProduct}
           onCancel={() => setShowProductForm(false)}
         />
+      </SheetModal>
+
+      <SheetModal
+        visible={!!importProduct}
+        animationType="slide"
+        presentationStyle="pageSheet"
+      >
+        {importProduct && (
+          <ImportStockForm
+            key={importProduct.id}
+            initialProduct={importProduct}
+            onComplete={handleImportDone}
+            onCancel={() => setImportProduct(null)}
+          />
+        )}
       </SheetModal>
 
       <SheetModal

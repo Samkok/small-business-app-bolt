@@ -992,8 +992,13 @@
   "productForm": {
     "stockHint": "您现在有多少。库存为 0 的产品无法销售。",
     "moreDetails": "更多详情",
-    "moreDetailsHint": "条形码、成本、照片、单位、货币、低库存提醒",
-    "fewerDetails": "收起详情"
+    "moreDetailsHint": "条形码、成本、照片、单位、低库存提醒",
+    "fewerDetails": "收起详情",
+    "importPromptTitle": "产品已添加",
+    "importPromptMessage": "这是从供应商那里买的吗？记录一次进货：填写买了多少、付了多少钱，应用会为您算出库存和单位成本，运费和其他费用也包括在内。",
+    "importPromptStockNote": "您已填写库存 {{count}}。进货会在此基础上增加，所以只记录尚未计入的货物。",
+    "importPromptRecord": "记录进货",
+    "importPromptLater": "以后再说"
   },
   "productPicker": {
     "noProductsTitle": "还没有产品",

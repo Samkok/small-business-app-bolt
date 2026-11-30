@@ -124,6 +124,12 @@ export default function LowStockScreen() {
     loadLowStockProducts();
   };
 
+  // "Record import" after creating a product: the import form opens with it
+  const handleRecordImport = (product: any) => {
+    setSelectedProduct(product);
+    setShowImportStockForm(true);
+  };
+
   const handleEditProduct = (product: any) => {
     setSelectedProduct(product);
     setShowProductForm(true);
@@ -454,6 +460,7 @@ export default function LowStockScreen() {
         <ProductForm
           product={selectedProduct}
           onSave={handleProductSave}
+          onRecordImport={handleRecordImport}
           onCancel={() => {
             setShowProductForm(false);
             setSelectedProduct(null);
@@ -467,6 +474,8 @@ export default function LowStockScreen() {
         presentationStyle="pageSheet"
       >
         <ImportStockForm
+          key={selectedProduct?.id ?? 'import'}
+          initialProduct={selectedProduct}
           onComplete={handleImportComplete}
           onCancel={() => {
             setShowImportStockForm(false);
