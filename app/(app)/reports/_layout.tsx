@@ -8,6 +8,7 @@ export default function ReportsLayout() {
       <Stack.Screen name="income-statement" />
       <Stack.Screen name="cash-flow" />
       <Stack.Screen name="fees-discounts" />
+      <Stack.Screen name="metric" />
     </Stack>
   );
 }

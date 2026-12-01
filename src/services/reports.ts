@@ -6,6 +6,7 @@ import { productService } from './products.ts';
 import { format, subDays, eachDayOfInterval, eachMonthOfInterval, startOfMonth, endOfMonth, isSameMonth, formatISO, endOfDay } from 'date-fns';
 import { getSaleGrossRevenue, getSaleDeliveryCost, summarizeRevenue } from '../utils/saleMoney';
 import { resolveReportCurrency, conversionFactor, saleFactor, expenseFactor, scaleSale, ReportCurrency } from '../utils/reportCurrency';
+import { todayRange, monthRange } from '../utils/reportPeriods';
 import { saleFees, emptyFeeBucket, addSaleToBucket, feeShareOfRevenue, FeeBucket } from '../utils/feesAndDiscounts';
 
 /** Local-time bucket key so a 23:30 sale lands on today's bar, not tomorrow's UTC date. */
@@ -82,22 +83,9 @@ export const reportsService = {
   async getDashboardStats(businessId: string, year?: number, month?: number, currencyId?: string) {
     if (!businessId) return null;
 
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    const todayStr = today.toISOString();
-
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const tomorrowStr = tomorrow.toISOString();
-
-    // Use provided year/month or default to current month
-    const targetDate = year && month ? new Date(year, month - 1, 1) : today;
-    const startOfMonthDate = startOfMonth(targetDate);
-    const startOfMonthStr = startOfMonthDate.toISOString();
-
-    const endOfMonthDate = endOfMonth(targetDate);
-    endOfMonthDate.setHours(23, 59, 59, 999);
-    const endOfMonthStr = endOfMonthDate.toISOString();
+    // Same periods as the detail screen each card opens (src/utils/reportPeriods)
+    const { start: todayStr, end: todayEndStr } = todayRange();
+    const { start: startOfMonthStr, end: endOfMonthStr } = monthRange(year, month);
 
     try {
       const rc = await resolveReportCurrency(businessId, currencyId);
@@ -117,7 +105,7 @@ export const reportsService = {
         .eq('business_id', businessId)
         .in('status', ['completed', 'partially_returned'])
         .gte('sale_date', todayStr)
-        .lt('sale_date', tomorrowStr);
+        .lte('sale_date', todayEndStr);
       const { data: todayRaw, error: todayError } = await todaySalesQuery;
       if (todayError) throw todayError;
       const todaySalesData = (todayRaw || []).map(sale => scaleSale(sale, saleFactor(rc, sale)));
@@ -162,13 +150,18 @@ export const reportsService = {
         ['completed', 'partially_returned']
       );
 
-      const { data: customersCountValue } = await supabase.rpc('get_distinct_customer_count_for_sales', {
-        business_id_param: businessId,
-        start_date_param: startOfMonthStr,
-        end_date_param: endOfMonthStr
-      });
-      
-      const totalCustomersBought = customersCountValue || 0;
+      // Customers with at least one live sale this month; voided sales do not count,
+      // matching revenue and the Monthly Customers detail screen.
+      const { data: buyerRows, error: buyersError } = await supabase
+        .from('sales')
+        .select('customer_id')
+        .eq('business_id', businessId)
+        .in('status', ['completed', 'partially_returned'])
+        .gte('sale_date', startOfMonthStr)
+        .lte('sale_date', endOfMonthStr)
+        .not('customer_id', 'is', null);
+      if (buyersError) throw buyersError;
+      const totalCustomersBought = new Set((buyerRows || []).map(r => r.customer_id)).size;
 
       return {
         todayRevenue,

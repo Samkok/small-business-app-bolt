@@ -2,7 +2,7 @@ import React, { useEffect, useRef } from 'react';
 import { Redirect, Stack, useRouter, useSegments } from 'expo-router';
 import { Alert, AppState } from 'react-native';
 import { useAuth } from '@/src/context/AuthContext';
-import { LoadingSpinner } from '@/src/components/ui/LoadingSpinner';
+import { DashboardSkeleton } from '@/src/components/dashboard/DashboardSkeleton';
 import { TermsUpdatePrompt } from '@/src/components/TermsUpdatePrompt';
 import { InstantCheckoutModal } from '@/src/components/checkout/InstantCheckoutModal';
 import { analytics } from '@/src/services/analytics';
@@ -96,7 +96,8 @@ export default function AppLayout() {
   }, [loading, session, initialDataLoaded, userBusinesses, currentBusiness, currentRoute, isInAppGroup, router, isConnected]);
 
   if (loading || (session && !initialDataLoaded)) {
-    return <LoadingSpinner text="Loading your account..." />;
+    // Startup and sign-in land on the dashboard: show its shape while the account loads
+    return <DashboardSkeleton withTabBar />;
   }
 
   if (!session) {

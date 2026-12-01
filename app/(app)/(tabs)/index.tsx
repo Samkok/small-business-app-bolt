@@ -3,12 +3,14 @@ import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
   TouchableOpacity,
   Alert,
   RefreshControl,
-  Platform
+  Platform,
+  Animated
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { PullToRefreshIndicator } from '@/src/components/ui/PullToRefreshIndicator';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { useInstantCheckout } from '@/src/context/InstantCheckoutContext';
 import { useTranslation } from 'react-i18next';
@@ -16,7 +18,7 @@ import { useTheme } from '@/src/context/ThemeContext';
 import { useAuth } from '@/src/context/AuthContext';
 import { Card } from '@/src/components/ui/Card';
 import { LoadingSpinner } from '@/src/components/ui/LoadingSpinner';
-import { SkeletonDashboardStats, SkeletonCard, SkeletonLoader } from '@/src/components/ui/SkeletonLoader';
+import { DashboardStatsSkeleton } from '@/src/components/dashboard/DashboardSkeleton';
 import ProductForm from '@/src/components/products/ProductForm';
 import ImportStockForm from '@/src/components/inventory/ImportStockForm';
 import CustomerForm from '@/src/components/customers/CustomerForm';
@@ -97,6 +99,12 @@ export default function DashboardScreen() {
   const [selectedCurrencyId, setSelectedCurrencyId] = useState<string | null>(null);
   const activeCurrencyId = selectedCurrencyId || defaultCurrency?.id || null;
   const router = useRouter();
+  const insets = useSafeAreaInsets();
+  // Scroll offset on the native thread, for the pull-to-refresh cue
+  const scrollY = useRef(new Animated.Value(0)).current;
+  const onScroll = useRef(
+    Animated.event([{ nativeEvent: { contentOffset: { y: scrollY } } }], { useNativeDriver: true })
+  ).current;
 
   // Figures arrive already expressed in activeCurrencyId (the report service converts
   // each sale with its exchange rate at sale), so nothing is converted again here.
@@ -225,6 +233,19 @@ export default function DashboardScreen() {
     loadDashboardData(); // Refresh stats
   };
 
+  // Each dashboard card opens its own breakdown, for the month and currency on screen
+  const openMetric = (metric: string) => {
+    router.push({
+      pathname: '/reports/metric',
+      params: {
+        metric,
+        year: String(selectedMonth.getFullYear()),
+        month: String(selectedMonth.getMonth() + 1),
+        ...(activeCurrencyId ? { currencyId: activeCurrencyId } : {}),
+      },
+    } as any);
+  };
+
   const handleViewReports = () => {
     router.push('/reports');
   };
@@ -314,21 +335,6 @@ export default function DashboardScreen() {
     </View>
   );
 
-  const SkeletonTopSection = () => (
-    <SkeletonCard style={styles.topSection}>
-      <SkeletonLoader height={18} width="60%" style={{ marginBottom: 16 }} />
-      {[1, 2, 3].map((index) => (
-        <View key={index} style={styles.topItemRow}>
-          <View style={styles.topItemInfo}>
-            <SkeletonLoader height={14} width="70%" style={{ marginBottom: 4 }} />
-            <SkeletonLoader height={12} width="50%" />
-          </View>
-          <SkeletonLoader height={14} width="25%" />
-        </View>
-      ))}
-    </SkeletonCard>
-  );
-
   // Show error state
   if (error && !loading) {
     return (
@@ -398,18 +404,20 @@ export default function DashboardScreen() {
   }
 
   return (
-    <ScrollView
-      style={[styles.container, { backgroundColor: isDark ? '#111827' : '#f9fafb' }]}
+    <View style={[styles.container, { backgroundColor: isDark ? '#111827' : '#f9fafb' }]}>
+    <Animated.ScrollView
+      style={styles.container}
       contentContainerStyle={styles.content}
       showsVerticalScrollIndicator={false}
+      onScroll={onScroll}
+      scrollEventThrottle={16}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
           onRefresh={handleRefresh}
           colors={['#2563eb']} // Android
-          tintColor="#2563eb" // iOS
-          title={t('actions.refresh')}
-          titleColor={isDark ? '#f9fafb' : '#111827'}
+          // iOS draws its spinner under the status bar here; PullToRefreshIndicator shows instead
+          tintColor={Platform.OS === 'ios' ? 'transparent' : '#2563eb'}
         />
       }
     >
@@ -467,40 +475,13 @@ export default function DashboardScreen() {
       <OnlineMenuButton />
 
       {loading ? (
-        <>
-          <SkeletonDashboardStats />
-          <View style={styles.statsRow}>
-            <SkeletonCard style={styles.statCardContainer}>
-              <View style={styles.statCard}>
-                <View style={styles.statHeader}>
-                  <SkeletonLoader height={36} width={36} borderRadius={8} />
-                </View>
-                <View style={styles.statContent}>
-                  <SkeletonLoader height={18} width="60%" style={{ marginBottom: 4 }} />
-                  <SkeletonLoader height={12} width="80%" />
-                </View>
-              </View>
-            </SkeletonCard>
-            <SkeletonCard style={styles.statCardContainer}>
-              <View style={styles.statCard}>
-                <View style={styles.statHeader}>
-                  <SkeletonLoader height={36} width={36} borderRadius={8} />
-                </View>
-                <View style={styles.statContent}>
-                  <SkeletonLoader height={18} width="60%" style={{ marginBottom: 4 }} />
-                  <SkeletonLoader height={12} width="80%" />
-                </View>
-              </View>
-            </SkeletonCard>
-          </View>
-          <SkeletonTopSection />
-          <SkeletonTopSection />
-        </>
+        <DashboardStatsSkeleton />
       ) : (
         <>
           <View style={styles.statsGrid}>
             <StatCard
               title={t('financials.todayRevenue')}
+              onPress={() => openMetric('todayRevenue')}
               value={formatPrice(displayAmount(stats.todayRevenue), activeCurrencyId || undefined)}
               icon={<DollarSign size={20} color="#2563eb" />}
               color="#2563eb"
@@ -508,6 +489,7 @@ export default function DashboardScreen() {
             />
             <StatCard
               title={t('financials.monthlyRevenue')}
+              onPress={() => openMetric('monthlyRevenue')}
               value={formatPrice(displayAmount(stats.monthlyRevenue), activeCurrencyId || undefined)}
               icon={<TrendingUp size={20} color="#059669" />}
               color="#059669"
@@ -515,12 +497,14 @@ export default function DashboardScreen() {
             />
             <StatCard
               title={t('dashboard.monthlyCOGS')}
+              onPress={() => openMetric('cogs')}
               value={formatPrice(displayAmount(stats.monthlyCOGS), activeCurrencyId || undefined)}
               icon={<Calculator size={20} color="#8b5cf6" />}
               color="#8b5cf6"
             />
             <StatCard
-              title={t('financials.totalProfit')}
+              title={t('financials.grossProfit')}
+              onPress={() => openMetric('grossProfit')}
               value={formatPrice(displayAmount(stats.totalProfit), activeCurrencyId || undefined)}
               icon={<DollarSign size={20} color="#059669" />}
               color="#059669"
@@ -528,12 +512,14 @@ export default function DashboardScreen() {
             />
             <StatCard
               title={t('expenses.totalExpenses')}
+              onPress={() => openMetric('expenses')}
               value={formatPrice(displayAmount(stats.totalExpenses), activeCurrencyId || undefined)}
               icon={<TrendingDown size={20} color="#ea580c" />}
               color="#ea580c"
             />
             <StatCard
               title={t('financials.netProfit')}
+              onPress={() => openMetric('netProfit')}
               value={formatPrice(displayAmount(stats.netProfit), activeCurrencyId || undefined)}
               icon={<DollarSign size={20} color={stats.netProfit >= 0 ? "#059669" : "#dc2626"} />}
               color={stats.netProfit >= 0 ? "#059669" : "#dc2626"}
@@ -544,12 +530,14 @@ export default function DashboardScreen() {
           <View style={styles.statsRow}>
             <StatCard
               title={t('dashboard.totalProductsSold')}
+              onPress={() => openMetric('productsSold')}
               value={stats.totalProductsSold.toString()}
               icon={<Package size={20} color="#8b5cf6" />}
               color="#8b5cf6"
             />
             <StatCard
               title={t('dashboard.monthlyCustomer')}
+              onPress={() => openMetric('customers')}
               value={stats.totalCustomersBought.toString()}
               icon={<Users size={20} color="#06b6d4" />}
               color="#06b6d4"
@@ -688,7 +676,18 @@ export default function DashboardScreen() {
         visible={showNotifications}
         onClose={() => setShowNotifications(false)}
       />
-    </ScrollView>
+    </Animated.ScrollView>
+    <PullToRefreshIndicator
+      scrollY={scrollY}
+      refreshing={refreshing}
+      topInset={insets.top}
+      contentTop={styles.content.paddingTop}
+      label={t('common.pullToRefresh')}
+      refreshingLabel={t('common.refreshing')}
+      color="#2563eb"
+      textColor={isDark ? '#d1d5db' : '#6b7280'}
+    />
+    </View>
   );
 }
 
