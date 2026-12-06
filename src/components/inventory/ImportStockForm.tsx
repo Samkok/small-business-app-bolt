@@ -11,9 +11,9 @@ import {
   Modal,
   TextInput,
   FlatList,
-  Switch,
 } from 'react-native';
 import { useTheme } from '@/src/context/ThemeContext';
+import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/src/context/AuthContext';
 import { useCurrencyContext } from '@/src/context/CurrencyContext';
 import { Card } from '@/src/components/ui/Card';
@@ -72,9 +72,8 @@ export default function ImportStockForm({ onComplete, onCancel, initialProduct }
   // Supplier invoice / receipt photos; uploaded after the batch is saved
   const [receipts, setReceipts] = useState<ReceiptDraft>({ kept: [], added: [] });
   const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString());
-  // ON: the goods are already here, so the batch is created and received in one step.
-  const [receiveNow, setReceiveNow] = useState(true);
-  const [loading, setLoading] = useState(false);
+  // Which footer button is saving: receive now, or save as on the way and receive later
+  const [loading, setLoading] = useState<false | 'now' | 'later'>(false);
   const [productsLoading, setProductsLoading] = useState(true);
   const [showProductSelector, setShowProductSelector] = useState(false);
   const [showDatePicker, setShowDatePicker] = useState(false);
@@ -90,6 +89,7 @@ export default function ImportStockForm({ onComplete, onCancel, initialProduct }
   const [showDiscardModal, setShowDiscardModal] = useState(false);
 
   const { isDark } = useTheme();
+  const { t } = useTranslation();
   const { formatPrice } = useCurrencyContext();
   const { currentBusiness, user } = useAuth();
   const scrollViewRef = useRef<ScrollView>(null);
@@ -309,7 +309,7 @@ export default function ImportStockForm({ onComplete, onCancel, initialProduct }
     return { totalBaseValue, totalAdditionalCosts, totalBatchCost, itemsWithCosts };
   };
 
-  const handleImport = async () => {
+  const handleImport = async (receiveNow: boolean) => {
     if (selectedItems.length === 0) {
       Alert.alert('Error', 'Please select at least one product');
       return;
@@ -368,7 +368,7 @@ export default function ImportStockForm({ onComplete, onCancel, initialProduct }
       }
     };
 
-    setLoading(true);
+    setLoading(receiveNow ? 'now' : 'later');
     try {
       if (receiveNow) {
         const result = await batchImportService.createAndReceiveBatch(batchData, purchaseDate);
@@ -376,8 +376,8 @@ export default function ImportStockForm({ onComplete, onCancel, initialProduct }
         if (!result.received) {
           console.error('Error receiving import:', result.receiveError);
           Alert.alert(
-            'Saved as pending',
-            'The import was saved but the stock could not be received. Open Import History and mark the batch as arrived to add it to stock.',
+            'Saved as on the way',
+            'The order was saved but the stock could not be added. Open Import History and tap Mark as arrived on this order to add it to stock.',
           );
           onComplete();
           return;
@@ -391,7 +391,7 @@ export default function ImportStockForm({ onComplete, onCancel, initialProduct }
       } else {
         const created = await batchImportService.createBatchImport(batchData);
         await attachReceipts(created.batch?.id);
-        Alert.alert('Success', 'Stock import created successfully');
+        Alert.alert(t('receiveBatch.savedOnTheWayTitle'), t('receiveBatch.savedOnTheWayMessage'));
       }
       onComplete();
     } catch (error) {
@@ -662,17 +662,6 @@ export default function ImportStockForm({ onComplete, onCancel, initialProduct }
             />
           </TouchableOpacity>
 
-          <View style={[styles.receiveRow, { borderTopColor: isDark ? '#374151' : '#e5e7eb' }]}>
-            <View style={styles.receiveText}>
-              <Text style={[styles.receiveLabel, { color: isDark ? '#f9fafb' : '#111827' }]}>
-                Goods received now
-              </Text>
-              <Text style={[styles.receiveHint, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
-                Off: save as pending and mark arrived later.
-              </Text>
-            </View>
-            <Switch value={receiveNow} onValueChange={setReceiveNow} />
-          </View>
         </Card>
 
         {/* Selected Products */}
@@ -870,19 +859,30 @@ export default function ImportStockForm({ onComplete, onCancel, initialProduct }
         {/* Supplier invoice / receipt photos */}
         <Card style={styles.section}>
           <Text style={[styles.receiptsTitle, { color: isDark ? '#f9fafb' : '#111827' }]}>Receipts</Text>
-          <ReceiptPicker value={receipts} onChange={setReceipts} title={notes || 'Import receipts'} busy={loading} />
+          <ReceiptPicker value={receipts} onChange={setReceipts} title={notes || 'Import receipts'} busy={!!loading} />
         </Card>
       </ScrollView>
 
-      <View style={styles.footer}>
-        <Button title="Cancel" variant="outline" onPress={() => setShowDiscardModal(true)} style={styles.footerButton} />
+      {/* Two ways to save: the goods are here (stock goes up now), or they are still on the way.
+          Closing without saving is the X in the header. */}
+      <View style={[styles.footer, { borderTopColor: isDark ? '#374151' : '#e5e7eb' }]}>
         <Button
-          title={receiveNow ? 'Receive stock' : 'Create Import'}
-          onPress={handleImport}
-          loading={loading}
-          style={styles.footerButton}
-          disabled={selectedItems.length === 0}
+          title={t('receiveBatch.receiveNow')}
+          onPress={() => handleImport(true)}
+          loading={loading === 'now'}
+          disabled={selectedItems.length === 0 || !!loading}
+          style={styles.receiveNowButton}
         />
+        <Button
+          title={t('receiveBatch.receiveLater')}
+          variant="outline"
+          onPress={() => handleImport(false)}
+          loading={loading === 'later'}
+          disabled={selectedItems.length === 0 || !!loading}
+        />
+        <Text style={[styles.footerHint, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
+          {t('receiveBatch.receiveLaterHint')}
+        </Text>
       </View>
 
       {renderProductSelector()}
@@ -973,14 +973,6 @@ const styles = StyleSheet.create({
   emptyProducts: { alignItems: 'center', padding: 20 },
   emptyText: { fontSize: 14, textAlign: 'center' },
 
-  // Receive-now switch
-  receiveRow: {
-    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
-    marginTop: 12, paddingTop: 12, borderTopWidth: 1, gap: 12,
-  },
-  receiveText: { flex: 1, gap: 2 },
-  receiveLabel: { fontSize: 14, fontWeight: '600' },
-  receiveHint: { fontSize: 12 },
 
   // Item row
   selectedItem: {
@@ -1052,9 +1044,10 @@ const styles = StyleSheet.create({
   itemCostName: { fontSize: 12, flex: 1, marginRight: 8 },
   itemCostValue: { fontSize: 12, fontWeight: '500' },
 
-  footer: { flexDirection: 'row', padding: 16, gap: 12 },
+  footer: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 16, gap: 8, borderTopWidth: StyleSheet.hairlineWidth },
+  receiveNowButton: { backgroundColor: '#059669' },
+  footerHint: { fontSize: 12, textAlign: 'center' },
   receiptsTitle: { fontSize: 16, fontWeight: '600', marginBottom: 8 },
-  footerButton: { flex: 1 },
 
   // Modals
   modalContainer: { flex: 1 },

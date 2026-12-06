@@ -3,7 +3,9 @@ import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
 import { useTheme } from '@/src/context/ThemeContext';
 import { useCurrencyContext } from '@/src/context/CurrencyContext';
 import { Card } from '@/src/components/ui/Card';
-import { Pencil, Trash2, Package, Calendar, DollarSign, CircleCheck as CheckCircle, Clock, ChevronRight, Eye, UserCheck, Paperclip } from 'lucide-react-native';
+import { useTranslation } from 'react-i18next';
+import { CircleCheck as CheckCircle, Truck, PackageCheck, UserCheck, Paperclip } from 'lucide-react-native';
+import { batchTitle, batchStatusLabel, batchBaseQuantity, BATCH_STATUS_COLORS } from '@/src/utils/batchStatus';
 import { getUserDisplayName } from '@/src/utils/userDisplayName';
 
 interface BatchHistoryCardProps {
@@ -24,6 +26,7 @@ interface BatchHistoryCardProps {
       id: string;
       product_id: string;
       quantity: number;
+      units?: { name?: string; conversion_factor_to_base?: number | null } | null;
       base_unit_cost_per_item: number;
       final_unit_cost_per_item: number;
       total_cost_for_item: number;
@@ -49,360 +52,117 @@ interface BatchHistoryCardProps {
 export function BatchHistoryCard({ batch, onEdit, onDelete, onMarkAsArrived, onViewDetails }: BatchHistoryCardProps) {
   const { isDark } = useTheme();
   const { formatPrice } = useCurrencyContext();
+  const { t } = useTranslation();
 
-  const formatDate = (dateString: string) => {
-    return new Date(dateString).toLocaleDateString();
-  };
+  const pending = batch.status === 'pending';
+  const tone = pending ? BATCH_STATUS_COLORS.pending : BATCH_STATUS_COLORS.completed;
+  const totalQuantity = batchBaseQuantity(batch.inventory_imports);
+  const subtext = isDark ? '#9ca3af' : '#6b7280';
 
-  const formatCurrency = (amount: number) => {
-    return formatPrice(amount);
-  };
+  const productNames = (() => {
+    const names = batch.inventory_imports.map(item => item.products?.name || 'Unknown product');
+    if (names.length <= 3) return names.join(', ');
+    return `${names.slice(0, 3).join(', ')} ${t('receiveBatch.andMore', { count: names.length - 3 })}`;
+  })();
 
-  const getStatusColor = (status: 'pending' | 'completed') => {
-    return status === 'completed' ? '#059669' : '#f59e0b';
-  };
-
-  const getStatusIcon = (status: 'pending' | 'completed') => {
-    return status === 'completed' ? (
-      <CheckCircle size={14} color={getStatusColor(status)} />
-    ) : (
-      <Clock size={14} color={getStatusColor(status)} />
-    );
-  };
-
-  const getTotalQuantity = () => {
-    return batch.inventory_imports.reduce((sum, item) => sum + item.quantity, 0);
-  };
-  const totalQuantity = getTotalQuantity();
-
-  const getProductNames = () => {
-    const names = batch.inventory_imports.map(item => item.products?.name || 'Unknown Product');
-    if (names.length <= 2) {
-      return names.join(', ');
-    }
-    return `${names.slice(0, 2).join(', ')} +${names.length - 2} more`;
-  };
+  const receipts = batch.receipt_paths?.length ?? 0;
 
   return (
     <Card style={styles.card}>
-      <View style={styles.header}>
-        <View style={styles.batchInfo}>
-          <View style={styles.titleRow}>
-            <Text style={[styles.batchId, { color: isDark ? '#f9fafb' : '#111827' }]}>
-              Batch #{batch.id.slice(-8)}
+      <TouchableOpacity activeOpacity={0.7} onPress={() => onViewDetails(batch)}>
+        <View style={styles.titleRow}>
+          <Text style={[styles.title, { color: isDark ? '#f9fafb' : '#111827' }]} numberOfLines={1}>
+            {batchTitle(t, batch)}
+          </Text>
+          <View style={[styles.statusChip, { backgroundColor: isDark ? tone.bgDark : tone.bgLight }]}>
+            {pending ? <Truck size={13} color={tone.fg} /> : <CheckCircle size={13} color={tone.fg} />}
+            <Text style={[styles.statusText, { color: tone.fg }]} numberOfLines={1}>
+              {batchStatusLabel(t, batch)}
             </Text>
           </View>
-          
-          <View style={styles.metaRow}>
-            <View style={styles.metaItem}>
-              <Calendar size={14} color={isDark ? '#9ca3af' : '#6b7280'} />
-              <Text style={[styles.metaText, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-                {formatDate(batch.purchase_date)}
-              </Text>
-            </View>
-            
-            {batch.imported_by_name && (
-              <View style={styles.metaItem}>
-                <UserCheck size={14} color={isDark ? '#9ca3af' : '#6b7280'} />
-                <Text style={[styles.metaText, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-                  {getUserDisplayName(batch.imported_by_name)}
-                </Text>
-              </View>
-            )}
+        </View>
 
-            <View style={styles.metaItem}>
-              <Package size={14} color={isDark ? '#9ca3af' : '#6b7280'} />
-              <Text style={[styles.metaText, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-                {batch.inventory_imports.length} {batch.inventory_imports.length === 1 ? 'product' : 'products'}, {totalQuantity} {totalQuantity === 1 ? 'unit' : 'units'}
-              </Text>
-            </View>
+        <Text style={[styles.productNames, { color: isDark ? '#d1d5db' : '#374151' }]} numberOfLines={2}>
+          {productNames}
+        </Text>
 
-            {(batch.receipt_paths?.length ?? 0) > 0 && (
-              <View style={styles.metaItem}>
-                <Paperclip size={14} color="#2563eb" />
-                <Text style={[styles.metaText, { color: '#2563eb' }]}>
-                  {batch.receipt_paths!.length === 1 ? '1 receipt' : `${batch.receipt_paths!.length} receipts`}
-                </Text>
-              </View>
-            )}
-          </View>
-
-          {batch.arrival_date && (
+        <View style={styles.metaRow}>
+          <Text style={[styles.metaText, { color: subtext }]}>
+            {t('receiveBatch.items', { count: totalQuantity })} · {formatPrice(batch.total_batch_cost)}
+          </Text>
+          {batch.imported_by_name && (
             <View style={styles.metaItem}>
-              <CheckCircle size={14} color="#059669" />
-              <Text style={[styles.metaText, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-                Arrived: {formatDate(batch.arrival_date)}
-              </Text>
+              <UserCheck size={13} color={subtext} />
+              <Text style={[styles.metaText, { color: subtext }]}>{getUserDisplayName(batch.imported_by_name)}</Text>
             </View>
           )}
-          
-          <Text style={[styles.productNames, { color: isDark ? '#d1d5db' : '#6b7280' }]} numberOfLines={1}>
-            {getProductNames()}
-          </Text>
-        </View>
-        
-        <View style={styles.actionAndStatusWrapper}>
-          <View style={styles.actions}>
-            <TouchableOpacity
-              style={[styles.actionButton, { backgroundColor: isDark ? '#4b5563' : '#f3f4f6' }]}
-              onPress={() => onViewDetails(batch)}
-            >
-              <Eye size={16} color="#2563eb" />
-            </TouchableOpacity>
-            
-            {batch.status === 'pending' && (
-              <TouchableOpacity
-                style={[styles.actionButton, { backgroundColor: isDark ? '#4b5563' : '#f3f4f6' }]}
-                onPress={() => onEdit(batch)}
-              >
-                <Pencil size={16} color="#2563eb" />
-              </TouchableOpacity>
-            )}
-
-            {batch.status === 'pending' && (
-              <TouchableOpacity
-                style={[styles.arriveButton, { backgroundColor: isDark ? '#064e3b' : '#ecfdf5' }]}
-                onPress={() => onMarkAsArrived(batch)}
-              >
-                <CheckCircle size={16} color="#059669" />
-                <Text style={styles.arriveButtonText}>Mark arrived</Text>
-              </TouchableOpacity>
-            )}
-            
-            <TouchableOpacity
-              style={[styles.actionButton, { backgroundColor: isDark ? '#4b5563' : '#f3f4f6' }]}
-              onPress={() => onDelete(batch)}
-            >
-              <Trash2 size={16} color="#dc2626" />
-            </TouchableOpacity>
-          </View>
-          
-          <View style={styles.statusContainer}>
-            <View style={[styles.statusBadge, { backgroundColor: getStatusColor(batch.status) + '20' }]}>
-              {getStatusIcon(batch.status)}
-              <Text style={[styles.statusText, { color: getStatusColor(batch.status) }]}>
-                {batch.status === 'completed' ? 'Completed' : 'Pending'}
-              </Text>
+          {receipts > 0 && (
+            <View style={styles.metaItem}>
+              <Paperclip size={13} color="#2563eb" />
+              <Text style={[styles.metaText, { color: '#2563eb' }]}>{t('receiveBatch.receipts', { count: receipts })}</Text>
             </View>
-          </View>
+          )}
         </View>
-      </View>
-      
-      <View style={styles.costSection}>
-        <View style={styles.costRow}>
-          <Text style={[styles.costLabel, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-            Total Batch Cost:
-          </Text>
-          <Text style={[styles.costValue, { color: '#059669' }]}>
-            {formatCurrency(batch.total_batch_cost)}
-          </Text>
-        </View>
-        
-        {batch.import_costs && batch.import_costs.length > 0 && (
-          <View style={styles.additionalCosts}>
-            <Text style={[styles.costsTitle, { color: isDark ? '#f9fafb' : '#374151' }]}>
-              Additional Costs:
-            </Text>
-            {batch.import_costs.slice(0, 2).map((cost, index) => (
-              <View key={index} style={styles.costItem}>
-                <Text style={[styles.costType, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-                  {cost.cost_type} ({cost.calculation_type.replace('_', ' ')})
-                </Text>
-                <Text style={[styles.costAmount, { color: isDark ? '#f9fafb' : '#374151' }]}>
-                  {formatCurrency(cost.amount)}
-                </Text>
-              </View>
-            ))}
-            {batch.import_costs.length > 2 && (
-              <Text style={[styles.moreCosts, { color: isDark ? '#9ca3af' : '#9ca3af' }]}>
-                +{batch.import_costs.length - 2} more costs
-              </Text>
-            )}
-          </View>
-        )}
-      </View>
-      
-      {batch.notes && (
-        <View style={styles.notesSection}>
-          <Text style={[styles.notesText, { color: isDark ? '#d1d5db' : '#374151' }]} numberOfLines={2}>
+
+        {batch.notes ? (
+          <Text style={[styles.notesText, { color: subtext }]} numberOfLines={2}>
             {batch.notes}
           </Text>
-        </View>
+        ) : null}
+      </TouchableOpacity>
+
+      {pending && (
+        <TouchableOpacity
+          style={styles.arriveButton}
+          onPress={() => onMarkAsArrived(batch)}
+          accessibilityRole="button"
+        >
+          <PackageCheck size={18} color="#ffffff" />
+          <Text style={styles.arriveButtonText}>{t('receiveBatch.markArrived')}</Text>
+        </TouchableOpacity>
       )}
 
-      <TouchableOpacity 
-        style={styles.viewDetailsButton}
-        onPress={() => onViewDetails(batch)}
-      >
-        <Text style={[styles.viewDetailsText, { color: '#2563eb' }]}>
-          View Details
-        </Text>
-        <ChevronRight size={16} color="#2563eb" />
-      </TouchableOpacity>
+      <View style={[styles.links, { borderTopColor: isDark ? '#374151' : '#e5e7eb' }]}>
+        {pending && (
+          <TouchableOpacity style={styles.link} onPress={() => onEdit(batch)}>
+            <Text style={[styles.linkText, { color: '#2563eb' }]}>{t('receiveBatch.edit')}</Text>
+          </TouchableOpacity>
+        )}
+        <TouchableOpacity style={styles.link} onPress={() => onViewDetails(batch)}>
+          <Text style={[styles.linkText, { color: '#2563eb' }]}>{t('receiveBatch.details')}</Text>
+        </TouchableOpacity>
+        <TouchableOpacity style={styles.link} onPress={() => onDelete(batch)}>
+          <Text style={[styles.linkText, { color: '#dc2626' }]}>{t('receiveBatch.delete')}</Text>
+        </TouchableOpacity>
+      </View>
     </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  card: {
-    marginBottom: 12,
-    padding: 16,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-start',
-    marginBottom: 12,
-  },
-  batchInfo: {
-    flex: 1,
-    marginRight: 12,
-  },
-  titleRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    marginBottom: 8,
-  },
-  batchId: {
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  actionAndStatusWrapper: {
-    flexDirection: 'column',
-    alignItems: 'flex-end',
-    gap: 8,
-  },
-  actions: {
-    flexDirection: 'row',
-    gap: 8,
-  },
-  actionButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // The only action a pending batch really needs, so it carries a word, not just an icon
+  card: { marginBottom: 12, padding: 16 },
+  titleRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 },
+  title: { fontSize: 16, fontWeight: '700', flexShrink: 1 },
+  statusChip: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 9, paddingVertical: 4, borderRadius: 12, flexShrink: 0 },
+  statusText: { fontSize: 12, fontWeight: '600' },
+  productNames: { fontSize: 14, marginBottom: 6 },
+  metaRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 12, rowGap: 4 },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  metaText: { fontSize: 13 },
+  notesText: { fontSize: 12, fontStyle: 'italic', marginTop: 6 },
+  // The one thing a pending order needs, so it is the only filled button on the card
   arriveButton: {
-    height: 32,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  arriveButtonText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#059669',
-  },
-  statusContainer: {
-    alignItems: 'center',
-  },
-  statusBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-  },
-  statusText: {
-    fontSize: 11,
-    fontWeight: '600',
-    marginLeft: 6,
-    textTransform: 'uppercase',
-  },
-  metaRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: 4,
-  },
-  metaItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  metaText: {
-    fontSize: 12,
-    marginLeft: 4,
-  },
-  productNames: {
-    fontSize: 13,
-    marginTop: 4,
-    fontStyle: 'italic',
-  },
-  costSection: {
-    marginBottom: 12,
-  },
-  costRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 8,
-  },
-  costLabel: {
-    fontSize: 14,
-    fontWeight: '500',
-  },
-  costValue: {
-    fontSize: 16,
-    fontWeight: 'bold',
-  },
-  additionalCosts: {
-    marginTop: 8,
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#e5e7eb',
-  },
-  costsTitle: {
-    fontSize: 12,
-    fontWeight: '600',
-    marginBottom: 8,
-  },
-  costItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 4,
-  },
-  costType: {
-    fontSize: 11,
-    flex: 1,
-  },
-  costAmount: {
-    fontSize: 11,
-    fontWeight: '500',
-  },
-  moreCosts: {
-    fontSize: 11,
-    fontStyle: 'italic',
-    textAlign: 'center',
-    marginTop: 4,
-  },
-  notesSection: {
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: '#e5e7eb',
-    marginBottom: 8,
-  },
-  notesText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontStyle: 'italic',
-  },
-  viewDetailsButton: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    backgroundColor: '#2563eb20',
-    borderRadius: 8,
+    gap: 8,
+    backgroundColor: '#059669',
+    borderRadius: 10,
+    paddingVertical: 11,
+    marginTop: 12,
   },
-  viewDetailsText: {
-    fontSize: 14,
-    fontWeight: '500',
-    marginRight: 4,
-  },
+  arriveButtonText: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
+  links: { flexDirection: 'row', justifyContent: 'center', gap: 8, borderTopWidth: StyleSheet.hairlineWidth, marginTop: 12, paddingTop: 4 },
+  link: { paddingHorizontal: 14, paddingVertical: 8 },
+  linkText: { fontSize: 14, fontWeight: '500' },
 });
