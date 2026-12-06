@@ -31,6 +31,28 @@ export interface BatchImportData {
   costs: BatchImportCost[];
 }
 
+export interface ReceivePreviewRow {
+  productId: string;
+  name: string;
+  stockBefore: number;
+  stockAfter: number;
+  /** cost per base unit, in the business currency */
+  costBefore: number;
+  costAfter: number;
+  addedBaseQty: number;
+  /** lines bought in a bigger unit, e.g. 2 Box */
+  packs: { quantity: number; unit: string }[];
+}
+
+export interface ReceivePreview {
+  batchId: string;
+  status: 'pending' | 'completed' | string;
+  purchaseDate: string;
+  totalCost: number;
+  totalBaseQty: number;
+  rows: ReceivePreviewRow[];
+}
+
 // Returns effective base-unit quantity for cost distribution and stock maths.
 function baseQty(item: BatchImportItem): number {
   return item.quantity * (item.conversion_factor ?? 1);
@@ -155,7 +177,8 @@ export const batchImportService = {
         *,
         inventory_imports(
           *,
-          products(name, barcode)
+          products(name, barcode),
+          units(name, conversion_factor_to_base)
         ),
         import_costs(*)
       `)
@@ -173,7 +196,8 @@ export const batchImportService = {
         *,
         inventory_imports(
           *,
-          products(name, barcode)
+          products(name, barcode),
+          units(name, conversion_factor_to_base)
         ),
         import_costs(*)
       `)
@@ -184,7 +208,12 @@ export const batchImportService = {
     return data;
   },
 
-  async markBatchAsArrived(batchId: string, arrivalDate?: string) {
+  /**
+   * The receiving lines for a pending batch, worked out the same way for the preview
+   * sheet and for the real arrival: extra costs spread over the lines, each line turned
+   * into base units and a cost per base unit.
+   */
+  async prepareReceiveLines(batchId: string) {
     const { data: batch, error: getBatchError } = await supabase
       .from('inventory_batches')
       .select(`
@@ -194,7 +223,8 @@ export const batchImportService = {
           product_id,
           quantity,
           base_unit_cost_per_item,
-          unit_id
+          unit_id,
+          products(name)
         ),
         import_costs(*)
       `)
@@ -202,9 +232,8 @@ export const batchImportService = {
       .single();
 
     if (getBatchError) throw getBatchError;
-    if (batch.status === 'completed') return batch;
 
-    // Rebuild items list with conversion factors fetched once per unique unit
+    // Conversion factors and unit names fetched once per unique unit
     const uniqueUnitIds = [
       ...new Set(
         (batch.inventory_imports as any[])
@@ -213,23 +242,25 @@ export const batchImportService = {
       ),
     ];
 
-    const conversionMap = new Map<string, number>();
+    const unitMap = new Map<string, { factor: number; name: string }>();
     if (uniqueUnitIds.length > 0) {
       const { data: units, error: unitsError } = await supabase
         .from('units')
-        .select('id, conversion_factor_to_base')
+        .select('id, name, conversion_factor_to_base')
         .in('id', uniqueUnitIds as string[]);
       if (unitsError) throw unitsError;
-      (units || []).forEach((u: any) => conversionMap.set(u.id, Number(u.conversion_factor_to_base)));
+      (units || []).forEach((u: any) => unitMap.set(u.id, { factor: Number(u.conversion_factor_to_base), name: u.name }));
     }
 
-    const batchItems: (BatchImportItem & { import_id: string })[] = (batch.inventory_imports as any[]).map((item: any) => ({
-      import_id: item.id,
-      product_id: item.product_id,
+    const batchItems = (batch.inventory_imports as any[]).map((item: any) => ({
+      import_id: item.id as string,
+      product_id: item.product_id as string,
+      product_name: (item.products?.name as string) || 'Unknown product',
       quantity: item.quantity,
       base_unit_cost_per_item: item.base_unit_cost_per_item,
       unit_id: item.unit_id ?? undefined,
-      conversion_factor: item.unit_id ? (conversionMap.get(item.unit_id) ?? 1) : 1,
+      unit_label: item.unit_id ? unitMap.get(item.unit_id)?.name : undefined,
+      conversion_factor: item.unit_id ? (unitMap.get(item.unit_id)?.factor ?? 1) : 1,
     }));
 
     const batchCosts: BatchImportCost[] = (batch.import_costs as any[]).map((cost: any) => ({
@@ -239,20 +270,96 @@ export const batchImportService = {
       description: cost.description,
     }));
 
-    const itemsWithRecalculatedCosts = this.calculateItemCosts(batchItems, batchCosts);
-
-    // One transaction on the server: each line matched by its own row id, stock and cost through
-    // the cost ledger, the batch marked completed last.
-    const lines = itemsWithRecalculatedCosts.map(item => {
+    const lines = this.calculateItemCosts(batchItems, batchCosts).map(item => {
       const { baseQty, costPerBaseUnit } = importLineToBaseUnits(item.quantity, item.final_unit_cost_per_item, item.conversion_factor);
       return {
         import_id: item.import_id,
+        product_id: item.product_id,
+        product_name: item.product_name,
+        quantity: item.quantity,
+        unit_label: item.unit_label,
+        conversion_factor: item.conversion_factor,
         final_unit_cost_per_item: item.final_unit_cost_per_item,
         total_cost_for_item: item.total_cost_for_item,
         base_qty: baseQty,
         cost_per_base_unit: costPerBaseUnit,
       };
     });
+
+    return { batch, lines };
+  },
+
+  /**
+   * What receiving a pending batch will do to each product, without changing anything.
+   * Mirrors apply_product_cost_event: stock goes up by the base quantity; the cost per
+   * unit becomes the weighted average, or the incoming cost when the shelf had no stock
+   * or no cost. Lines for the same product are applied one after another, as on the server.
+   */
+  async getReceivePreview(batchId: string): Promise<ReceivePreview> {
+    const { batch, lines } = await this.prepareReceiveLines(batchId);
+    const productIds = [...new Set(lines.map(l => l.product_id))];
+
+    const { data: products, error } = await supabase
+      .from('products')
+      .select('id, name, current_stock, cost_per_unit')
+      .in('id', productIds);
+    if (error) throw error;
+
+    const rows = new Map<string, ReceivePreviewRow>();
+    for (const id of productIds) {
+      const p = (products || []).find((x: any) => x.id === id);
+      const stock = Number(p?.current_stock ?? 0);
+      const cost = Number(p?.cost_per_unit ?? 0);
+      rows.set(id, {
+        productId: id,
+        name: p?.name || lines.find(l => l.product_id === id)?.product_name || 'Unknown product',
+        stockBefore: stock,
+        stockAfter: stock,
+        costBefore: cost,
+        costAfter: cost,
+        addedBaseQty: 0,
+        packs: [],
+      });
+    }
+
+    for (const line of lines) {
+      const row = rows.get(line.product_id)!;
+      const before = row.stockAfter;
+      const costBefore = row.costAfter;
+      const after = before + line.base_qty;
+      row.costAfter = costBefore <= 0 || before <= 0
+        ? line.cost_per_base_unit
+        : (before * costBefore + line.base_qty * line.cost_per_base_unit) / after;
+      row.stockAfter = after;
+      row.addedBaseQty += line.base_qty;
+      if (line.unit_label && line.conversion_factor !== 1) {
+        row.packs.push({ quantity: line.quantity, unit: line.unit_label });
+      }
+    }
+
+    return {
+      batchId,
+      status: batch.status,
+      purchaseDate: batch.purchase_date,
+      totalCost: Number(batch.total_batch_cost ?? 0),
+      totalBaseQty: lines.reduce((sum, l) => sum + l.base_qty, 0),
+      rows: Array.from(rows.values()),
+    };
+  },
+
+  async markBatchAsArrived(batchId: string, arrivalDate?: string) {
+    const { batch, lines: prepared } = await this.prepareReceiveLines(batchId);
+    if (batch.status === 'completed') return batch;
+
+    // One transaction on the server: each line matched by its own row id, stock and cost through
+    // the cost ledger, the batch marked completed last.
+    const lines = prepared.map(line => ({
+      import_id: line.import_id,
+      final_unit_cost_per_item: line.final_unit_cost_per_item,
+      total_cost_for_item: line.total_cost_for_item,
+      base_qty: line.base_qty,
+      cost_per_base_unit: line.cost_per_base_unit,
+    }));
 
     const { error: receiveError } = await supabase.rpc('receive_inventory_batch', {
       p_batch_id: batchId,

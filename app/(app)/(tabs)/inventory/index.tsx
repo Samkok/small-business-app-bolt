@@ -30,10 +30,11 @@ import { ProductCard } from '@/src/components/products/ProductCard';
 import { BatchHistoryCard } from '@/src/components/inventory/BatchHistoryCard';
 import ProductForm from '@/src/components/products/ProductForm';
 import ImportStockForm from '@/src/components/inventory/ImportStockForm';
-import EditImportForm from '@/src/components/inventory/EditImportForm';
+import { ReceiveBatchSheet, ReceiveBatchResult } from '@/src/components/inventory/ReceiveBatchSheet';
+import { receivedMessage } from '@/src/utils/batchStatus';
 import EditBatchForm from '@/src/components/inventory/EditBatchForm';
 import BarcodeScanner from '@/src/components/inventory/BarcodeScanner';
-import { Package, Plus, Search, ChartBar as BarChart3, TriangleAlert as AlertTriangle, Barcode, History, TrendingUp, Archive, ArrowUp, X, Trash2, SquareCheck as CheckSquare, Square, Filter, Calendar, ArrowDown, ShoppingCart, Clock, CalendarDays, Sparkles, Layers, Download, ClipboardList, PackageMinus } from 'lucide-react-native';
+import { Package, Plus, Search, ChartBar as BarChart3, TriangleAlert as AlertTriangle, Barcode, History, TrendingUp, Archive, ArrowUp, X, Trash2, SquareCheck as CheckSquare, Square, Filter, Calendar, ArrowDown, ShoppingCart, Clock, CalendarDays, Sparkles, Layers, Download, ClipboardList, PackageMinus, Truck, ChevronRight } from 'lucide-react-native';
 import { productService } from '@/src/services/products';
 import { batchImportService } from '@/src/services/batchImport';
 import { productTransactionService } from '@/src/services/productTransactions';
@@ -63,10 +64,8 @@ export default function InventoryScreen() {
   const [showImportForm, setShowImportForm] = useState(false);
   // Product the import form opens with ("Record import" after creating it)
   const [importProduct, setImportProduct] = useState<any>(null);
-  const [showEditImportForm, setShowEditImportForm] = useState(false);
   const [showBarcodeScanner, setShowBarcodeScanner] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState<any>(null);
-  const [selectedImport, setSelectedImport] = useState<any>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [batchSearchQuery, setBatchSearchQuery] = useState('');
   const [isSearching, setIsSearching] = useState(false);
@@ -81,7 +80,9 @@ export default function InventoryScreen() {
   const [isMultiSelectMode, setIsMultiSelectMode] = useState(false);
   const [bulkDeleteLoading, setBulkDeleteLoading] = useState(false);
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
-  const [markingAsArrived, setMarkingAsArrived] = useState<string | null>(null);
+  // The order being marked as arrived in the receive sheet
+  const [receivingBatch, setReceivingBatch] = useState<any>(null);
+  const editAfterReceiveSheet = useRef<any>(null);
   const [unitGroupsCache, setUnitGroupsCache] = useState<Record<string, Unit[]>>({});
   const [unitPricesCache, setUnitPricesCache] = useState<Record<string, ProductUnit[]>>({});
 
@@ -442,12 +443,6 @@ export default function InventoryScreen() {
     setShowEditBatchForm(true);
   };
 
-  const handleEditImportComplete = () => {
-    setShowEditImportForm(false);
-    setSelectedImport(null);
-    loadData();
-  };
-
   const handleMultiImportComplete = () => {
     setShowImportForm(false);
     setImportProduct(null);
@@ -521,36 +516,33 @@ export default function InventoryScreen() {
     }
   };
 
-  const handleMarkAsArrived = async (importRecord: any) => {
-    if (importRecord.status === 'completed') {
-      Alert.alert(t('inventory.alreadyArrived'), t('inventory.alreadyArrivedMessage'));
+  const handleMarkAsArrived = (batch: any) => {
+    if (batch.status === 'completed') {
+      Alert.alert(t('inventory.alreadyArrived'), t('receiveBatch.alreadyReceived'));
       return;
     }
-
-    Alert.alert(
-      t('inventory.markBatchArrived'),
-      t('inventory.markBatchArrivedMessage'),
-      [
-        { text: t('actions.cancel'), style: 'cancel' },
-        { 
-          text: t('actions.confirm'), 
-          onPress: async () => {
-            try {
-              setMarkingAsArrived(importRecord.id);
-              await batchImportService.markBatchAsArrived(importRecord.id);
-              Alert.alert(t('common.success'), t('inventory.batchArrivedSuccess'));
-              loadData();
-            } catch (error) {
-              console.error('Error marking batch as arrived:', error);
-              Alert.alert(t('common.error'), t('inventory.batchArrivedError'));
-            } finally {
-              setMarkingAsArrived(null);
-            }
-          }
-        },
-      ]
-    );
+    setReceivingBatch(batch);
   };
+
+  const handleBatchReceived = (result: ReceiveBatchResult) => {
+    setReceivingBatch(null);
+    Alert.alert(t('receiveBatch.doneTitle'), receivedMessage(t, result));
+    loadData(true);
+  };
+
+  // "Edit the order first": wait for the sheet to slide away, then open the edit form
+  const handleEditFromReceiveSheet = () => {
+    editAfterReceiveSheet.current = receivingBatch;
+    setReceivingBatch(null);
+  };
+
+  const handleReceiveSheetDismissed = () => {
+    const batch = editAfterReceiveSheet.current;
+    editAfterReceiveSheet.current = null;
+    if (batch) handleEditBatch(batch);
+  };
+
+  const ordersOnTheWay = batchHistory.filter(b => b.status === 'pending').length;
 
   const handleViewBatchDetails = (batch: any) => {
     router.push(`/inventory/batch-details?batchId=${batch.id}`);
@@ -837,8 +829,11 @@ export default function InventoryScreen() {
       setIsBatchSearching(false);
     }
     
-    // Apply sort order
+    // Orders still on the way come first, so they are never buried; then the chosen date order
     filtered.sort((a, b) => {
+      const waitingA = a.status === 'pending' ? 0 : 1;
+      const waitingB = b.status === 'pending' ? 0 : 1;
+      if (waitingA !== waitingB) return waitingA - waitingB;
       const dateA = new Date(a.created_at).getTime();
       const dateB = new Date(b.created_at).getTime();
       return sortOrder === 'newest' ? dateB - dateA : dateA - dateB;
@@ -1510,6 +1505,26 @@ export default function InventoryScreen() {
         />
       </View>
 
+      {ordersOnTheWay > 0 && (
+        <TouchableOpacity
+          style={[styles.onTheWayBanner, { backgroundColor: isDark ? '#78350f55' : '#fef3c7' }]}
+          activeOpacity={0.8}
+          onPress={() => {
+            // Orders on the way are listed first in the history, so the top is where they are
+            setActiveTab('history');
+            setTimeout(scrollHistoryToTop, 50);
+          }}
+          accessibilityRole="button"
+        >
+          <Truck size={18} color="#b45309" />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.onTheWayTitle}>{t('receiveBatch.ordersOnTheWay', { count: ordersOnTheWay })}</Text>
+            <Text style={[styles.onTheWayHint, { color: isDark ? '#fcd34d' : '#92400e' }]}>{t('receiveBatch.ordersOnTheWayHint')}</Text>
+          </View>
+          {activeTab === 'products' && <ChevronRight size={18} color="#b45309" />}
+        </TouchableOpacity>
+      )}
+
       <View style={styles.content}>
         {activeTab === 'products' && renderProductsTab()}
         {activeTab === 'history' && renderHistoryTab()}
@@ -1573,20 +1588,6 @@ export default function InventoryScreen() {
         />
       </SheetModal>
 
-      <SheetModal
-        visible={showEditImportForm}
-        animationType="slide"
-        presentationStyle="pageSheet"
-      >
-        <EditImportForm
-          importRecord={selectedImport}
-          onComplete={handleEditImportComplete}
-          onCancel={() => {
-            setShowEditImportForm(false);
-            setSelectedImport(null);
-          }}
-        />
-      </SheetModal>
 
       <Modal
         visible={showBarcodeScanner}
@@ -1610,6 +1611,15 @@ export default function InventoryScreen() {
           onCancel={() => setShowEditBatchForm(false)}
         />
       </SheetModal>
+
+      <ReceiveBatchSheet
+        batchId={receivingBatch?.id ?? null}
+        visible={!!receivingBatch}
+        onClose={() => setReceivingBatch(null)}
+        onReceived={handleBatchReceived}
+        onEditOrder={handleEditFromReceiveSheet}
+        onDismissed={handleReceiveSheetDismissed}
+      />
 
       {/* Export Products Modal */}
       <Modal
@@ -1771,13 +1781,6 @@ export default function InventoryScreen() {
         </View>
       )}
 
-      {/* Loading overlay for marking as arrived */}
-      {markingAsArrived && (
-        <View style={styles.loadingOverlay}>
-          <LoadingSpinner text="Marking import as arrived..." />
-        </View>
-      )}
-
       {/* Loading overlay for deleting product */}
       {deletingProduct && (
         <View style={styles.loadingOverlay}>
@@ -1798,6 +1801,19 @@ export default function InventoryScreen() {
 }
 
 const styles = StyleSheet.create({
+  onTheWayBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginHorizontal: 16,
+    marginTop: -6,
+    marginBottom: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  onTheWayTitle: { fontSize: 14, fontWeight: '700', color: '#b45309' },
+  onTheWayHint: { fontSize: 12, marginTop: 1 },
   container: {
     flex: 1,
   },

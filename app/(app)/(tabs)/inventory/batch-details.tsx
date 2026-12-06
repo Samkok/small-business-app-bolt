@@ -17,18 +17,22 @@ import { Button } from '@/src/components/ui/Button';
 import { LoadingSpinner } from '@/src/components/ui/LoadingSpinner';
 import { OptimizedImage } from '@/src/components/ui/OptimizedImage';
 import EditBatchForm from '@/src/components/inventory/EditBatchForm';
-import { ArrowLeft, Package, Calendar, DollarSign, CircleCheck as CheckCircle, Clock, FileText, TrendingUp, Trash2, UserCheck, Paperclip } from 'lucide-react-native';
+import { ArrowLeft, Package, Calendar, DollarSign, CircleCheck as CheckCircle, FileText, TrendingUp, Trash2, UserCheck, Paperclip, Truck } from 'lucide-react-native';
 import { ReceiptPicker } from '@/src/components/receipts/ReceiptPicker';
 import { ReceiptDraft, syncReceipts } from '@/src/services/expenseReceipts';
 import { batchImportService } from '@/src/services/batchImport';
 import { getUserDisplayName } from '@/src/utils/userDisplayName';
 import { SheetModal } from '@/src/components/ui/SheetModal';
+import { useTranslation } from 'react-i18next';
+import { ReceiveBatchSheet, ReceiveBatchResult } from '@/src/components/inventory/ReceiveBatchSheet';
+import { batchTitle, batchStatusLabel, batchBaseQuantity, receivedMessage, BATCH_STATUS_COLORS } from '@/src/utils/batchStatus';
 
 export default function BatchDetailsScreen() {
   const [batch, setBatch] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [markingAsArrived, setMarkingAsArrived] = useState(false);
+  const [showReceiveSheet, setShowReceiveSheet] = useState(false);
+  const editAfterReceiveSheet = React.useRef(false);
   const [deleting, setDeleting] = useState(false);
   const [showEditBatchForm, setShowEditBatchForm] = useState(false);
   const [savingReceipts, setSavingReceipts] = useState(false);
@@ -39,6 +43,7 @@ export default function BatchDetailsScreen() {
   const { isDark } = useTheme();
   const { formatPrice } = useCurrencyContext();
   const { currentBusiness } = useAuth();
+  const { t } = useTranslation();
 
   useEffect(() => {
     if (batchId) {
@@ -73,32 +78,23 @@ export default function BatchDetailsScreen() {
     loadBatchDetails(true);
   };
 
-  const handleMarkAsArrived = async () => {
+  const handleMarkAsArrived = () => {
     if (!batch || batch.status === 'completed') return;
+    setShowReceiveSheet(true);
+  };
 
-    Alert.alert(
-      'Mark Batch as Arrived',
-      'Are you sure you want to mark this batch as arrived? This will update all product stocks in this batch and cannot be undone.',
-      [
-        { text: 'Cancel', style: 'cancel' },
-        { 
-          text: 'Confirm', 
-          onPress: async () => {
-            setMarkingAsArrived(true);
-            try {
-              await batchImportService.markBatchAsArrived(batch.id);
-              Alert.alert('Success', 'Batch marked as arrived successfully');
-              loadBatchDetails();
-            } catch (error) {
-              console.error('Error marking batch as arrived:', error);
-              Alert.alert('Error', 'Failed to mark batch as arrived');
-            } finally {
-              setMarkingAsArrived(false);
-            }
-          }
-        },
-      ]
-    );
+  const handleBatchReceived = (result: ReceiveBatchResult) => {
+    setShowReceiveSheet(false);
+    Alert.alert(t('receiveBatch.doneTitle'), receivedMessage(t, result));
+    loadBatchDetails(true);
+  };
+
+  // "Edit the order first": wait for the sheet to slide away, then open the edit form
+  const handleReceiveSheetDismissed = () => {
+    if (editAfterReceiveSheet.current) {
+      editAfterReceiveSheet.current = false;
+      setShowEditBatchForm(true);
+    }
   };
 
   const handleDeleteBatch = async () => {
@@ -175,21 +171,11 @@ export default function BatchDetailsScreen() {
     return formatPrice(amount);
   };
 
-  const getStatusColor = (status: 'pending' | 'completed') => {
-    return status === 'completed' ? '#059669' : '#f59e0b';
-  };
-
-  const getStatusIcon = (status: 'pending' | 'completed') => {
-    return status === 'completed' ? (
-      <CheckCircle size={20} color={getStatusColor(status)} />
-    ) : (
-      <Clock size={20} color={getStatusColor(status)} />
-    );
-  };
+  const tone = batch?.status === 'pending' ? BATCH_STATUS_COLORS.pending : BATCH_STATUS_COLORS.completed;
 
   const getTotalQuantity = () => {
     if (!batch?.inventory_imports) return 0;
-    return batch.inventory_imports.reduce((sum: number, item: any) => sum + item.quantity, 0);
+    return batchBaseQuantity(batch.inventory_imports);
   };
 
   if (loading) {
@@ -236,7 +222,7 @@ export default function BatchDetailsScreen() {
           <ArrowLeft size={24} color={isDark ? '#f9fafb' : '#111827'} />
         </TouchableOpacity>
         <Text style={[styles.title, { color: isDark ? '#f9fafb' : '#111827' }]}>
-          Batch Details
+          {batchTitle(t, batch)}
         </Text>
         <View style={styles.headerRight} />
       </View>
@@ -260,12 +246,12 @@ export default function BatchDetailsScreen() {
           <View style={styles.batchHeader}>
             <View style={styles.batchTitleRow}>
               <Text style={[styles.batchId, { color: isDark ? '#f9fafb' : '#111827' }]}>
-                Batch #{batch.id.slice(-8)}
+                {batchTitle(t, batch)}
               </Text>
-              <View style={[styles.statusBadge, { backgroundColor: getStatusColor(batch.status) + '20' }]}>
-                {getStatusIcon(batch.status)}
-                <Text style={[styles.statusText, { color: getStatusColor(batch.status) }]}>
-                  {batch.status === 'completed' ? 'Completed' : 'Pending'}
+              <View style={[styles.statusBadge, { backgroundColor: isDark ? tone.bgDark : tone.bgLight }]}>
+                {batch.status === 'pending' ? <Truck size={18} color={tone.fg} /> : <CheckCircle size={18} color={tone.fg} />}
+                <Text style={[styles.statusText, { color: tone.fg }]}>
+                  {batchStatusLabel(t, batch)}
                 </Text>
               </View>
             </View>
@@ -301,7 +287,7 @@ export default function BatchDetailsScreen() {
               <View style={styles.summaryItem}>
                 <Package size={18} color="#2563eb" />
                 <Text style={[styles.summaryText, { color: isDark ? '#f9fafb' : '#111827' }]}>
-                  {batch.inventory_imports.length} products, {getTotalQuantity()} total units
+                  {t('receiveBatch.products', { count: batch.inventory_imports.length })} · {t('receiveBatch.items', { count: getTotalQuantity() })}
                 </Text>
               </View>
               
@@ -500,13 +486,20 @@ export default function BatchDetailsScreen() {
           onCancel={() => setShowEditBatchForm(false)}
         />
       </SheetModal>
+      <ReceiveBatchSheet
+        batchId={batch.id}
+        visible={showReceiveSheet}
+        onClose={() => setShowReceiveSheet(false)}
+        onReceived={handleBatchReceived}
+        onEditOrder={() => { editAfterReceiveSheet.current = true; setShowReceiveSheet(false); }}
+        onDismissed={handleReceiveSheetDismissed}
+      />
       {/* Action Buttons */}
       <View style={styles.footer}>
         {batch.status === 'pending' && (
           <Button
-            title="Mark as Arrived"
+            title={t('receiveBatch.markArrived')}
             onPress={handleMarkAsArrived}
-            loading={markingAsArrived}
             style={[styles.footerButton, { backgroundColor: '#059669' }]}
           />
         )}
