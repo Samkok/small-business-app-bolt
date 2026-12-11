@@ -17,7 +17,7 @@ import { Button } from '@/src/components/ui/Button';
 import { LoadingSpinner } from '@/src/components/ui/LoadingSpinner';
 import { SkeletonProductCard, SkeletonCard, SkeletonLoader, SkeletonList } from '@/src/components/ui/SkeletonLoader';
 import { ProductCard } from '@/src/components/products/ProductCard';
-import ProductForm from '@/src/components/products/ProductForm';
+import AddProductFlow from '@/src/components/products/AddProductFlow';
 import ImportStockForm from '@/src/components/inventory/ImportStockForm';
 import { ArrowLeft, Package, DollarSign, Plus, Trash2, RefreshCw, CreditCard as Edit, TrendingUp, TriangleAlert as AlertTriangle, Lightbulb } from 'lucide-react-native';
 import { productService } from '@/src/services/products';
@@ -122,12 +122,6 @@ export default function LowStockScreen() {
     setShowProductForm(false);
     setSelectedProduct(null);
     loadLowStockProducts();
-  };
-
-  // "Record import" after creating a product: the import form opens with it
-  const handleRecordImport = (product: any) => {
-    setSelectedProduct(product);
-    setShowImportStockForm(true);
   };
 
   const handleEditProduct = (product: any) => {
@@ -399,7 +393,6 @@ export default function LowStockScreen() {
                     product={product}
                     onEdit={handleEditProduct}
                     onViewDetails={(p) => router.push(`/inventory/product-details?productId=${p.id}`)}
-                    onDelete={() => {}}
                   />
                 </View>
               );
@@ -457,10 +450,9 @@ export default function LowStockScreen() {
         animationType="slide"
         presentationStyle="pageSheet"
       >
-        <ProductForm
+        <AddProductFlow
           product={selectedProduct}
-          onSave={handleProductSave}
-          onRecordImport={handleRecordImport}
+          onDone={handleProductSave}
           onCancel={() => {
             setShowProductForm(false);
             setSelectedProduct(null);

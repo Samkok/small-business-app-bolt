@@ -40,12 +40,19 @@ import DateRangePicker from '@/src/components/sales/DateRangePicker';
 import { ReceiptPicker } from '@/src/components/receipts/ReceiptPicker';
 import { ReceiptDraft, syncReceipts } from '@/src/services/expenseReceipts';
 import { SheetModal } from '@/src/components/ui/SheetModal';
+import { ADD_PRODUCT_STEPS } from '@/src/components/products/ProductWizardParts';
 
 interface ImportStockFormProps {
   onComplete: () => void;
   onCancel: () => void;
   /** Opens with this product already on the list (just created, or picked on Low Stock). */
   initialProduct?: { id: string } | null;
+  /** Step 2 of adding a product: a lighter screen (extras folded away) with Skip for "add stock later". */
+  firstStock?: { productName: string } | null;
+  /** Skip, and the X, in the firstStock step: the product is already saved, nothing to discard. */
+  onSkip?: () => void;
+  /** Shown above the form: the "New purchase / Already have it" switch in the add-product step. */
+  topSlot?: React.ReactNode;
 }
 
 // Stable key for a line item (product + optional unit)
@@ -63,7 +70,7 @@ function prefilledUnitCost(product: any, conversionFactor?: number | null): numb
   return parseFloat(perImportUnit.toFixed(4));
 }
 
-export default function ImportStockForm({ onComplete, onCancel, initialProduct }: ImportStockFormProps) {
+export default function ImportStockForm({ onComplete, onCancel, initialProduct, firstStock, onSkip, topSlot }: ImportStockFormProps) {
   const [products, setProducts] = useState<any[]>([]);
   const [filteredProducts, setFilteredProducts] = useState<any[]>([]);
   const [selectedItems, setSelectedItems] = useState<BatchImportItem[]>([]);
@@ -87,6 +94,8 @@ export default function ImportStockForm({ onComplete, onCancel, initialProduct }
   const [showVariantPicker, setShowVariantPicker] = useState(false);
 
   const [showDiscardModal, setShowDiscardModal] = useState(false);
+  // Extra costs, notes and receipts: folded away in the add-product step until asked for
+  const [showExtras, setShowExtras] = useState(!firstStock);
 
   const { isDark } = useTheme();
   const { t } = useTranslation();
@@ -636,15 +645,29 @@ export default function ImportStockForm({ onComplete, onCancel, initialProduct }
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
       <View style={styles.header}>
-        <Text style={[styles.title, { color: isDark ? '#f9fafb' : '#111827' }]}>
-          Import Stock
-        </Text>
-        <TouchableOpacity style={styles.closeButton} onPress={() => setShowDiscardModal(true)}>
+        <View style={{ flex: 1 }}>
+          {firstStock && (
+            <Text style={styles.stepLabel}>{t('productFlow.step', { step: ADD_PRODUCT_STEPS, total: ADD_PRODUCT_STEPS })}</Text>
+          )}
+          <Text style={[styles.title, { color: isDark ? '#f9fafb' : '#111827' }]}>
+            {firstStock ? t('productFlow.addStockTitle') : t('inventory.importStock')}
+          </Text>
+          {firstStock && (
+            <Text style={[styles.stepHint, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
+              {t('productFlow.addStockHint', { name: firstStock.productName })}
+            </Text>
+          )}
+        </View>
+        <TouchableOpacity
+          style={styles.closeButton}
+          onPress={() => (firstStock ? (onSkip ?? onCancel)() : setShowDiscardModal(true))}
+        >
           <X size={24} color={isDark ? '#f9fafb' : '#111827'} />
         </TouchableOpacity>
       </View>
 
       <ScrollView ref={scrollViewRef} style={styles.content} showsVerticalScrollIndicator={false}>
+        {topSlot}
         {/* Purchase Date */}
         <Card style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -690,6 +713,26 @@ export default function ImportStockForm({ onComplete, onCancel, initialProduct }
           )}
         </Card>
 
+        {!showExtras && (
+          <TouchableOpacity
+            style={[styles.extrasToggle, { borderColor: isDark ? '#374151' : '#e5e7eb' }]}
+            onPress={() => setShowExtras(true)}
+            accessibilityRole="button"
+          >
+            <View style={{ flex: 1 }}>
+              {selectedItems.length > 0 && (
+                <Text style={[styles.extrasTotal, { color: isDark ? '#f9fafb' : '#111827' }]}>
+                  {t('productFlow.total', { amount: formatPrice(totalBatchCost) })}
+                </Text>
+              )}
+              <Text style={[styles.extrasTitle, { color: '#2563eb' }]}>{t('productFlow.moreOptions')}</Text>
+              <Text style={[styles.extrasHint, { color: isDark ? '#9ca3af' : '#6b7280' }]}>{t('productFlow.moreOptionsHint')}</Text>
+            </View>
+            <ChevronRight size={20} color="#2563eb" />
+          </TouchableOpacity>
+        )}
+
+        {showExtras && (<>
         {/* Additional Costs */}
         <Card style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -861,6 +904,7 @@ export default function ImportStockForm({ onComplete, onCancel, initialProduct }
           <Text style={[styles.receiptsTitle, { color: isDark ? '#f9fafb' : '#111827' }]}>Receipts</Text>
           <ReceiptPicker value={receipts} onChange={setReceipts} title={notes || 'Import receipts'} busy={!!loading} />
         </Card>
+        </>)}
       </ScrollView>
 
       {/* Two ways to save: the goods are here (stock goes up now), or they are still on the way.
@@ -883,6 +927,16 @@ export default function ImportStockForm({ onComplete, onCancel, initialProduct }
         <Text style={[styles.footerHint, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
           {t('receiveBatch.receiveLaterHint')}
         </Text>
+        {firstStock && (
+          <TouchableOpacity
+            style={styles.skipButton}
+            onPress={onSkip ?? onCancel}
+            disabled={!!loading}
+            accessibilityRole="button"
+          >
+            <Text style={styles.skipText}>{t('productFlow.skip')}</Text>
+          </TouchableOpacity>
+        )}
       </View>
 
       {renderProductSelector()}
@@ -1048,6 +1102,14 @@ const styles = StyleSheet.create({
   receiveNowButton: { backgroundColor: '#059669' },
   footerHint: { fontSize: 12, textAlign: 'center' },
   receiptsTitle: { fontSize: 16, fontWeight: '600', marginBottom: 8 },
+  stepLabel: { fontSize: 12, fontWeight: '700', color: '#2563eb', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 2 },
+  stepHint: { fontSize: 13, marginTop: 2 },
+  extrasToggle: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 10, padding: 14, marginBottom: 16 },
+  extrasTotal: { fontSize: 16, fontWeight: '700', marginBottom: 6 },
+  extrasTitle: { fontSize: 15, fontWeight: '600' },
+  extrasHint: { fontSize: 12, marginTop: 2 },
+  skipButton: { alignItems: 'center', paddingVertical: 6 },
+  skipText: { fontSize: 15, fontWeight: '600', color: '#6b7280' },
 
   // Modals
   modalContainer: { flex: 1 },
