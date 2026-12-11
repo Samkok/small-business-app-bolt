@@ -8,7 +8,8 @@ import {
   Alert,
   KeyboardAvoidingView,
   Platform,
-  Modal
+  Modal,
+  ActivityIndicator,
 } from 'react-native';
 import { useTheme } from '@/src/context/ThemeContext';
 import { useAuth } from '@/src/context/AuthContext';
@@ -16,7 +17,7 @@ import { Card } from '@/src/components/ui/Card';
 import Input from '@/src/components/ui/Input';
 import { Button } from '@/src/components/ui/Button';
 import { ImageUpload } from '@/src/components/ui/ImageUpload';
-import { X, Package, DollarSign, FileText, ChartBar as BarChart3, Barcode, ChevronDown, ChevronUp, Layers, Plus, Pencil, RefreshCw, RotateCcw } from 'lucide-react-native';
+import { X, Package, DollarSign, FileText, ChartBar as BarChart3, Barcode, ChevronDown, ChevronUp, Layers, Plus, Pencil, RefreshCw, RotateCcw, Truck, ChevronRight } from 'lucide-react-native';
 import { productService } from '@/src/services/products';
 import { stockAdjustmentService } from '@/src/services/stockAdjustments';
 import { productCostService } from '@/src/services/productCost';
@@ -27,16 +28,33 @@ import { useCurrency } from '@/src/hooks/useCurrency';
 import { unitService, UnitGroup, Unit } from '@/src/services/units';
 import { Currency } from '@/src/services/currencies';
 import { CurrencyEditorModal } from '@/src/components/settings/CurrencyEditorModal';
+import {
+  ChoiceCard,
+  EMPTY_PACK_DRAFT,
+  MarginHint,
+  OptionalLink,
+  PackDraft,
+  PackDraftEditor,
+  SellMode,
+  WizardHeader,
+  packDraftName,
+  packDraftProblem,
+  packDraftToUnits,
+  unitsSummary,
+} from '@/src/components/products/ProductWizardParts';
 import { UnitGroupEditorModal } from '@/src/components/inventory/UnitGroupEditorModal';
 
 interface ProductFormProps {
   product?: any;
-  onSave: (product: any) => void;
+  onSave: (product: any, info?: { created: boolean }) => void;
   onCancel: () => void;
-  /** When given, a newly created product ends with "Record import?" instead of "Success": an
-   * import fills stock and the cost per unit (landed cost) without typing them. The host closes
-   * the form in onSave and opens its import form with this product. */
-  onRecordImport?: (product: any) => void;
+  /** Adding a product (see AddProductFlow): the form becomes a wizard of three short steps
+   * (what, how it is sold, price) with no stock fields, since stock is the flow's last step;
+   * saving says nothing and hands the product to onSave. */
+  stepped?: boolean;
+  /** Editing: "Bought more?" under the stock field opens an import for this product, so a restock
+   * is recorded as a purchase with its cost instead of overwriting the count. */
+  onRestock?: (product: any) => void;
 }
 
 /** Whole numbers only: stock counts. */
@@ -48,7 +66,22 @@ const decimalOnly = (value: string) => {
   return dot === -1 ? cleaned : cleaned.slice(0, dot + 1) + cleaned.slice(dot + 1).replace(/\./g, '');
 };
 
-export default function ProductForm({ product: productProp, onSave, onCancel, onRecordImport }: ProductFormProps) {
+/** "Bought more?" link under the stock field when editing: opens an import for the product. */
+function RestockLink({ onPress, isDark, label }: { onPress: () => void; isDark: boolean; label: string }) {
+  return (
+    <TouchableOpacity
+      style={[styles.restockLink, { backgroundColor: isDark ? '#1e3a5f' : '#eff6ff' }]}
+      onPress={onPress}
+      accessibilityRole="button"
+    >
+      <Truck size={16} color="#2563eb" />
+      <Text style={styles.restockLinkText}>{label}</Text>
+      <ChevronRight size={16} color="#2563eb" />
+    </TouchableOpacity>
+  );
+}
+
+export default function ProductForm({ product: productProp, onSave, onCancel, stepped: steppedProp, onRestock }: ProductFormProps) {
   // A product found by scanning its barcode while adding: the form then edits it instead.
   // Reset drops it and starts a new product again.
   const [loadedProduct, setLoadedProduct] = useState<any>(null);
@@ -57,6 +90,8 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
   // under "More details". Editing shows everything.
   const [showDetails, setShowDetails] = useState(false);
   const compact = !product && !showDetails;
+  // Step 1 of the add-product flow; a product loaded by its barcode is an edit instead
+  const stepped = !!steppedProp && !product;
   // bumped by Reset so the populate effects run again for the original product
   const [resetTick, setResetTick] = useState(0);
   const [name, setName] = useState('');
@@ -97,6 +132,21 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
   const [showCurrencyEditor, setShowCurrencyEditor] = useState(false);
   const [editingCurrency, setEditingCurrency] = useState<Currency | null>(null);
   const [showUnitGroupEditor, setShowUnitGroupEditor] = useState(false);
+  // "1 Box = 24 Can" per unit group, for the pickers
+  const [groupSummaries, setGroupSummaries] = useState<Record<string, string>>({});
+  // Full form: a unit's label and barcode fold away until opened
+  const [openUnitExtras, setOpenUnitExtras] = useState<Record<string, boolean>>({});
+  // Wizard (adding a product): 1 what, 2 how it is sold, 3 price
+  const [wizardStep, setWizardStep] = useState(1);
+  const [sellMode, setSellMode] = useState<SellMode>('single');
+  // an existing unit group's id, or 'new' for the pack typed in the wizard
+  const [packChoice, setPackChoice] = useState<string | null>(null);
+  const [packDraft, setPackDraft] = useState<PackDraft>(EMPTY_PACK_DRAFT);
+  const [packSaving, setPackSaving] = useState(false);
+  // the group created from packDraft, so Back then Next does not create it twice
+  const [createdPack, setCreatedPack] = useState<{ signature: string; groupId: string } | null>(null);
+  const [showDescription, setShowDescription] = useState(false);
+  const [showPackBarcodes, setShowPackBarcodes] = useState(false);
 
   const { isDark } = useTheme();
   const { currentBusiness, isStaff } = useAuth();
@@ -138,6 +188,16 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
       unitService.getUnitGroups(currentBusiness.id).then(setUnitGroups).catch(console.error);
     }
   }, [currentBusiness?.id]);
+
+  useEffect(() => {
+    let alive = true;
+    Promise.all(unitGroups.map(g =>
+      unitService.getUnits(g.id)
+        .then(list => [g.id, unitsSummary(list)] as const)
+        .catch(() => [g.id, ''] as const)
+    )).then(entries => { if (alive) setGroupSummaries(Object.fromEntries(entries)); });
+    return () => { alive = false; };
+  }, [unitGroups]);
 
   // Load units when selectedUnitGroupId changes
   useEffect(() => {
@@ -467,10 +527,15 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
     // Multi-unit mode: each unit needs a label; a missing barcode is generated here
     const effectiveUnitBarcodes: Record<string, string> = { ...unitBarcodes };
     if (isMultiUnit) {
+      // Wizard: a barcode typed or scanned on the first step belongs to the single item
+      const baseForBarcode = units.find(u => u.is_base_unit);
+      if (stepped && baseForBarcode && !(effectiveUnitBarcodes[baseForBarcode.id] || '').trim() && barcode.trim()) {
+        effectiveUnitBarcodes[baseForBarcode.id] = barcode.trim();
+      }
       let allValid = true;
       for (const unit of units) {
         if (!validateUnitVariantName(unit.id, unitVariantNames[unit.id] || '')) allValid = false;
-        if (!validateUnitBarcode(unit.id, unitBarcodes[unit.id] || '')) allValid = false;
+        if (!validateUnitBarcode(unit.id, effectiveUnitBarcodes[unit.id] || '')) allValid = false;
       }
       if (!allValid) {
         Alert.alert('Error', 'Each unit variant needs a label, and barcodes may only contain letters, digits and hyphens');
@@ -534,6 +599,8 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
       stockValue = parseInt(currentStock) || 0;
       minStockValue = parseInt(minStockLevel) || 0;
     }
+    // In the add-product flow stock comes from step 2, never from this form
+    if (stepped) stockValue = 0;
 
     if (stockValue < 0 || minStockValue < 0) {
       Alert.alert('Error', 'Stock values cannot be negative');
@@ -645,18 +712,11 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
         await unitService.setProductUnits(savedProduct.id, currentBusiness.id, rows);
       }
 
-      if (!product && onRecordImport && savedProduct?.id) {
-        const created = savedProduct;
-        const message = t('productForm.importPromptMessage')
-          + (stockValue > 0 ? `\n\n${t('productForm.importPromptStockNote', { count: stockValue })}` : '');
-        Alert.alert(t('productForm.importPromptTitle'), message, [
-          { text: t('productForm.importPromptLater'), style: 'cancel' },
-          { text: t('productForm.importPromptRecord'), onPress: () => onRecordImport(created) },
-        ]);
-      } else {
+      // In the add-product flow step 2 follows straight away; no alert in between
+      if (!stepped) {
         Alert.alert('Success', `Product ${product ? 'updated' : 'created'} successfully`);
       }
-      onSave(savedProduct);
+      onSave(savedProduct, { created: !product });
     } catch (error: any) {
       console.error('Error saving product:', error);
       const isDuplicateBarcode =
@@ -675,17 +735,109 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
     }
   };
 
+  const baseUnit = units.find(u => u.is_base_unit);
+  const packUnits = units.filter(u => !u.is_base_unit)
+    .sort((a, b) => (a.conversion_factor_to_base || 1) - (b.conversion_factor_to_base || 1));
+  // Wizard step 3 follows the choice on step 2; the chosen group's units may still be loading
+  const wizardMulti = sellMode === 'packs';
+  const packsReady = wizardMulti && !!baseUnit && units.every(u => u.unit_group_id === selectedUnitGroupId);
+
+  const wizardNext = async () => {
+    if (wizardStep === 1) {
+      if (!name.trim()) {
+        Alert.alert(t('productWizard.nameMissingTitle'), t('productWizard.nameMissing'));
+        return;
+      }
+      if (barcodeError) {
+        Alert.alert(t('productWizard.barcodeProblem'), barcodeError);
+        return;
+      }
+      setWizardStep(2);
+      return;
+    }
+    if (wizardStep === 2) {
+      if (sellMode === 'single') {
+        setSelectedUnitGroupId(undefined);
+        setWizardStep(3);
+        return;
+      }
+      const choice = unitGroups.length ? packChoice : 'new';
+      if (!choice) {
+        Alert.alert(t('productWizard.pickPackTitle'), t('productWizard.pickPackMessage'));
+        return;
+      }
+      if (choice !== 'new') {
+        setSelectedUnitGroupId(choice);
+        setWizardStep(3);
+        return;
+      }
+      const problem = packDraftProblem(packDraft);
+      if (problem) {
+        Alert.alert(t('productWizard.packIncomplete'), t(problem));
+        return;
+      }
+      const draftUnits = packDraftToUnits(packDraft);
+      const signature = JSON.stringify(draftUnits);
+      if (createdPack?.signature === signature) {
+        setSelectedUnitGroupId(createdPack.groupId);
+        setWizardStep(3);
+        return;
+      }
+      if (!currentBusiness?.id) return;
+      setPackSaving(true);
+      try {
+        const { group } = await unitService.createUnitGroupWithUnits({
+          business_id: currentBusiness.id,
+          name: packDraftName(packDraft),
+          units: draftUnits,
+        });
+        setCreatedPack({ signature, groupId: group.id });
+        await reloadUnitGroups();
+        // the new pack is listed from now on; keep it chosen if the owner comes back
+        setPackChoice(group.id);
+        setSelectedUnitGroupId(group.id);
+        setWizardStep(3);
+      } catch (error: any) {
+        Alert.alert(t('productWizard.packSaveError'), error?.message || '');
+      } finally {
+        setPackSaving(false);
+      }
+      return;
+    }
+    if (wizardMulti && !packsReady) return;
+    void handleSave();
+  };
+
+  const wizardBack = () => {
+    if (wizardStep > 1) setWizardStep(wizardStep - 1);
+    else onCancel();
+  };
+
+  const wizardTitles = [
+    { title: t('productWizard.step1Title'), hint: t('productWizard.step1Hint') },
+    { title: t('productWizard.step2Title', { name: name.trim() || t('productWizard.itemFallback') }), hint: t('productWizard.step2Hint') },
+    { title: t('productWizard.step3Title'), hint: t('productWizard.step3Hint') },
+  ][wizardStep - 1];
+  const textColor = isDark ? '#f9fafb' : '#111827';
+  const mutedColor = isDark ? '#9ca3af' : '#6b7280';
+
   return (
     <KeyboardAvoidingView 
       style={[styles.container, { backgroundColor: isDark ? '#111827' : '#f9fafb' }]}
       behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
     >
-      <View style={styles.header}>
-        <Text style={[styles.title, { color: isDark ? '#f9fafb' : '#111827' }]}>
-          {product ? 'Edit Product' : 'Add Product'}
-        </Text>
+      <View style={[styles.header, stepped && { alignItems: 'flex-start' }]}>
+        {stepped ? (
+          <WizardHeader step={wizardStep} title={wizardTitles.title} hint={wizardTitles.hint} isDark={isDark} />
+        ) : (
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: isDark ? '#f9fafb' : '#111827' }]}>
+              {product ? 'Edit Product' : 'Add Product'}
+            </Text>
+          </View>
+        )}
         <View style={styles.headerActions}>
-          <TouchableOpacity
+          {!stepped && <TouchableOpacity
             style={[styles.resetButton, { backgroundColor: isDark ? '#374151' : '#f3f4f6' }]}
             onPress={resetForm}
             disabled={loading}
@@ -693,7 +845,7 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
           >
             <RotateCcw size={16} color={isDark ? '#f9fafb' : '#374151'} />
             <Text style={[styles.resetButtonText, { color: isDark ? '#f9fafb' : '#374151' }]}>Reset</Text>
-          </TouchableOpacity>
+          </TouchableOpacity>}
           <TouchableOpacity style={styles.closeButton} onPress={onCancel}>
             <X size={24} color={isDark ? '#f9fafb' : '#111827'} />
           </TouchableOpacity>
@@ -707,6 +859,227 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
         </View>
       )}
 
+      {stepped ? (
+      <ScrollView style={styles.content} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        {wizardStep === 1 && (
+          <Card style={styles.form}>
+            <Input
+              label={t('productWizard.nameLabel')}
+              value={name}
+              onChangeText={setName}
+              placeholder={t('productWizard.namePlaceholder')}
+              required
+            />
+            <Input
+              label={t('productWizard.barcodeLabel')}
+              value={barcode}
+              onChangeText={handleBarcodeChange}
+              onBlur={() => { if (validateBarcode(barcode)) void checkTypedBarcode(barcode); }}
+              placeholder={t('productWizard.barcodePlaceholder')}
+              hint={barcodeError ? undefined : t('productWizard.barcodeHint')}
+            />
+            {barcodeError ? <Text style={styles.barcodeErrorText}>{barcodeError}</Text> : null}
+            <View style={[styles.barcodeActions, { marginTop: -4, marginBottom: 20 }]}>
+              <TouchableOpacity
+                style={[styles.scanButton, styles.barcodeActionButton, { backgroundColor: isDark ? '#374151' : '#eff6ff' }]}
+                onPress={() => setShowBarcodeScanner(true)}
+                accessibilityRole="button"
+              >
+                <Barcode size={20} color="#2563eb" />
+                <Text style={[styles.scanButtonText, { color: '#2563eb' }]}>{t('productWizard.scan')}</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.scanButton, styles.barcodeActionButton, { backgroundColor: isDark ? '#374151' : '#eff6ff' }, generatingFor === 'product' && { opacity: 0.6 }]}
+                onPress={() => handleGenerateBarcode()}
+                disabled={generatingFor !== null}
+                accessibilityRole="button"
+              >
+                <RefreshCw size={20} color="#2563eb" />
+                <Text style={[styles.scanButtonText, { color: '#2563eb' }]}>
+                  {generatingFor === 'product' ? t('productWizard.generating') : (barcode ? t('productWizard.generateNew') : t('productWizard.generate'))}
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={[styles.wizardLabel, { color: textColor }]}>{t('productWizard.photoLabel')}</Text>
+            <ImageUpload
+              value={imageUrl}
+              onImageSelect={handleImageSelect}
+              onImageRemove={handleImageRemove}
+              loading={imageLoading}
+              placeholder={t('productWizard.photoPlaceholder')}
+            />
+            {showDescription ? (
+              <Input
+                label={t('productWizard.descriptionLabel')}
+                value={description}
+                onChangeText={setDescription}
+                placeholder={t('productWizard.descriptionPlaceholder')}
+                multiline
+                numberOfLines={3}
+              />
+            ) : (
+              <OptionalLink label={t('productWizard.addDescription')} onPress={() => setShowDescription(true)} />
+            )}
+          </Card>
+        )}
+
+        {wizardStep === 2 && (
+          <View style={{ paddingBottom: 16 }}>
+            <ChoiceCard
+              title={t('productWizard.singleTitle')}
+              hint={t('productWizard.singleHint')}
+              selected={sellMode === 'single'}
+              onPress={() => setSellMode('single')}
+              isDark={isDark}
+            />
+            <ChoiceCard
+              title={t('productWizard.packsTitle')}
+              hint={t('productWizard.packsHint')}
+              selected={sellMode === 'packs'}
+              onPress={() => setSellMode('packs')}
+              isDark={isDark}
+            />
+            {sellMode === 'packs' && (
+              <View style={{ marginTop: 12 }}>
+                {unitGroups.length > 0 && (
+                  <>
+                    <Text style={[styles.wizardLabel, { color: textColor }]}>{t('productWizard.pickPack')}</Text>
+                    {unitGroups.map(group => (
+                      <ChoiceCard
+                        key={group.id}
+                        title={group.name}
+                        hint={groupSummaries[group.id]}
+                        selected={packChoice === group.id}
+                        onPress={() => setPackChoice(group.id)}
+                        isDark={isDark}
+                      />
+                    ))}
+                    <ChoiceCard
+                      title={t('productWizard.newPack')}
+                      hint={t('productWizard.newPackHint')}
+                      selected={packChoice === 'new'}
+                      onPress={() => setPackChoice('new')}
+                      isDark={isDark}
+                    />
+                  </>
+                )}
+                {(unitGroups.length === 0 || packChoice === 'new') && (
+                  <PackDraftEditor draft={packDraft} onChange={setPackDraft} isDark={isDark} />
+                )}
+              </View>
+            )}
+          </View>
+        )}
+
+        {wizardStep === 3 && (
+          <Card style={styles.form}>
+            {currencies.length > 1 && (
+              <View style={styles.pickerRow}>
+                <Text style={[styles.pickerLabel, { color: isDark ? '#d1d5db' : '#374151' }]}>{t('productWizard.currency')}</Text>
+                <TouchableOpacity
+                  style={[styles.pickerButton, { backgroundColor: isDark ? '#374151' : '#f3f4f6' }]}
+                  onPress={() => setShowCurrencyPicker(true)}
+                >
+                  <Text style={[styles.pickerButtonText, { color: textColor }]}>
+                    {selectedCurrencyId
+                      ? currencies.find(c => c.id === selectedCurrencyId)?.code || 'Select'
+                      : defaultCurrency?.code || 'Default'}
+                  </Text>
+                  <ChevronDown size={16} color={mutedColor} />
+                </TouchableOpacity>
+              </View>
+            )}
+            {wizardMulti && !packsReady ? (
+              <Text style={[styles.hintText, { color: mutedColor }]}>{t('productWizard.loadingPacks')}</Text>
+            ) : (
+              <>
+                <Input
+                  label={wizardMulti ? t('productWizard.priceOf', { unit: baseUnit?.name }) : t('productWizard.priceLabel')}
+                  value={price}
+                  onChangeText={(v: string) => setPrice(decimalOnly(v))}
+                  placeholder="0.00"
+                  keyboardType="decimal-pad"
+                  required
+                />
+                {wizardMulti && packUnits.map(unit => (
+                  <Input
+                    key={unit.id}
+                    label={t('productWizard.priceOfPack', { unit: unit.name, count: unit.conversion_factor_to_base, base: baseUnit?.name })}
+                    value={unitPrices[unit.id] || ''}
+                    onChangeText={(val: string) => setUnitPrices(prev => ({ ...prev, [unit.id]: decimalOnly(val) }))}
+                    placeholder="0.00"
+                    keyboardType="decimal-pad"
+                    hint={parseFloat(price) > 0 ? t('productWizard.packPriceHint', { count: unit.conversion_factor_to_base }) : undefined}
+                  />
+                ))}
+                <Input
+                  label={wizardMulti ? t('productWizard.costOf', { unit: baseUnit?.name }) : t('productWizard.costLabel')}
+                  value={cost}
+                  onChangeText={(v: string) => setCost(decimalOnly(v))}
+                  placeholder="0.00"
+                  keyboardType="decimal-pad"
+                  hint={t('productWizard.costHint')}
+                />
+                <MarginHint price={price} cost={cost} isDark={isDark} unitName={baseUnit?.name} />
+                <Input
+                  label={wizardMulti ? t('productWizard.lowStockIn', { unit: baseUnit?.name }) : t('productWizard.lowStockLabel')}
+                  value={wizardMulti && baseUnit ? (unitMinStock[baseUnit.id] || '') : minStockLevel}
+                  onChangeText={(v: string) => {
+                    const digits = digitsOnly(v);
+                    if (wizardMulti && baseUnit) setUnitMinStock(prev => ({ ...prev, [baseUnit.id]: digits }));
+                    else setMinStockLevel(digits);
+                  }}
+                  placeholder="0"
+                  keyboardType="number-pad"
+                  hint={t('productWizard.lowStockHint')}
+                />
+                {wizardMulti && (showPackBarcodes ? (
+                  <View>
+                    <Text style={[styles.wizardLabel, { color: textColor }]}>{t('productWizard.packBarcodes')}</Text>
+                    {units.map(unit => (
+                      <View key={unit.id}>
+                        <View style={styles.wizardBarcodeRow}>
+                          <View style={{ flex: 1 }}>
+                            <Input
+                              label={t('productWizard.barcodeFor', { unit: unit.name })}
+                              value={unitBarcodes[unit.id] ?? (unit.is_base_unit ? barcode : '')}
+                              onChangeText={(val: string) => {
+                                setUnitBarcodes(prev => ({ ...prev, [unit.id]: val }));
+                                validateUnitBarcode(unit.id, val);
+                              }}
+                              onBlur={() => { if (validateUnitBarcode(unit.id, unitBarcodes[unit.id] || '')) void checkTypedBarcode(unitBarcodes[unit.id] || '', unit.id); }}
+                              placeholder={t('productWizard.barcodePlaceholder')}
+                            />
+                          </View>
+                          <TouchableOpacity
+                            style={[styles.wizardScanIcon, { backgroundColor: isDark ? '#374151' : '#eff6ff' }]}
+                            onPress={() => { setScanningUnitId(unit.id); setShowBarcodeScanner(true); }}
+                            accessibilityLabel={t('productWizard.scan')}
+                          >
+                            <Barcode size={20} color="#2563eb" />
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.wizardScanIcon, { backgroundColor: isDark ? '#374151' : '#eff6ff' }, generatingFor === unit.id && { opacity: 0.6 }]}
+                            onPress={() => handleGenerateBarcode(unit.id)}
+                            disabled={generatingFor !== null}
+                            accessibilityLabel={t('productWizard.generate')}
+                          >
+                            {generatingFor === unit.id ? <ActivityIndicator size="small" color="#2563eb" /> : <RefreshCw size={20} color="#2563eb" />}
+                          </TouchableOpacity>
+                        </View>
+                        {unitBarcodeErrors[unit.id] ? <Text style={styles.barcodeErrorText}>{unitBarcodeErrors[unit.id]}</Text> : null}
+                      </View>
+                    ))}
+                  </View>
+                ) : (
+                  <OptionalLink label={t('productWizard.addPackBarcodes')} onPress={() => setShowPackBarcodes(true)} />
+                ))}
+              </>
+            )}
+          </Card>
+        )}
+      </ScrollView>
+      ) : (
       <ScrollView style={styles.content} showsVerticalScrollIndicator={false}>
         <Card style={styles.form}>
           {/* Image Upload */}
@@ -885,11 +1258,12 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
             {isMultiUnit ? (
               <View style={[styles.unitStockCard, { backgroundColor: isDark ? '#1f2937' : '#f8fafc', borderColor: isDark ? '#374151' : '#e2e8f0' }]}>
                 <Text style={[styles.unitStockLabel, { color: isDark ? '#f9fafb' : '#111827' }]}>
-                  Total stock: {units.reduce((sum, u) => sum + ((parseInt(unitStock[u.id] || '0') || 0) * (u.conversion_factor_to_base || 1)), 0)} base units
+                  Total stock: {units.reduce((sum, u) => sum + ((parseInt(unitStock[u.id] || '0') || 0) * (u.conversion_factor_to_base || 1)), 0)} {baseUnit?.name || 'base units'}
                 </Text>
                 <Text style={[styles.unitStockHint, { color: isDark ? '#9ca3af' : '#6b7280', marginBottom: 0 }]}>
-                  Enter the quantity of each unit in the Units section below; they add up here.{product ? ' Changes to stock are recorded as a count correction.' : ''}
+                  Enter how many of each pack size you have under Packs below; they add up here.{product ? ' Changes to stock are recorded as a count correction.' : ''}
                 </Text>
+                {product && onRestock && <RestockLink onPress={() => onRestock(product)} isDark={isDark} label={t('productFlow.restockLink')} />}
               </View>
             ) : (
               <>
@@ -901,6 +1275,7 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
                   keyboardType="number-pad"
                   hint={product ? 'Changes are recorded as a count correction' : (compact ? t('productForm.stockHint') : undefined)}
                 />
+                {product && onRestock && <RestockLink onPress={() => onRestock(product)} isDark={isDark} label={t('productFlow.restockLink')} />}
                 {!compact && <Input
                   label="Minimum Stock Level"
                   value={minStockLevel}
@@ -930,12 +1305,12 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
             <View style={styles.sectionHeader}>
               <Layers size={20} color="#0891b2" />
               <Text style={[styles.sectionTitle, { color: isDark ? '#f9fafb' : '#111827' }]}>
-                Units
+                Packs
               </Text>
             </View>
 
             <View style={styles.pickerRow}>
-              <Text style={[styles.pickerLabel, { color: isDark ? '#d1d5db' : '#374151' }]}>Unit Group</Text>
+              <Text style={[styles.pickerLabel, { color: isDark ? '#d1d5db' : '#374151' }]}>Sold in packs</Text>
               <View style={styles.pickerActions}>
                 <TouchableOpacity
                   style={[styles.pickerButton, { backgroundColor: isDark ? '#374151' : '#f3f4f6' }]}
@@ -944,20 +1319,23 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
                   <Text style={[styles.pickerButtonText, { color: isDark ? '#f9fafb' : '#111827' }]}>
                     {selectedUnitGroupId
                       ? unitGroups.find(g => g.id === selectedUnitGroupId)?.name || 'Select'
-                      : 'None'}
+                      : 'No, one at a time'}
                   </Text>
                   <ChevronDown size={16} color={isDark ? '#9ca3af' : '#6b7280'} />
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={[styles.inlineIconButton, { backgroundColor: isDark ? '#374151' : '#eff6ff' }]}
                   onPress={() => setShowUnitGroupEditor(true)}
-                  accessibilityLabel="Add unit group"
+                  accessibilityLabel="Add pack size"
                 >
                   <Plus size={16} color="#2563eb" />
                 </TouchableOpacity>
               </View>
             </View>
 
+            {selectedUnitGroupId && groupSummaries[selectedUnitGroupId] ? (
+              <Text style={[styles.hintText, { color: isDark ? '#9ca3af' : '#6b7280' }]}>{groupSummaries[selectedUnitGroupId]}</Text>
+            ) : null}
             {selectedUnitGroupId && units.length > 0 && (
               <View style={styles.unitPricesSection}>
                 {units.map((unit) => (
@@ -967,32 +1345,12 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
                   >
                     <View style={styles.unitCardHeader}>
                       <Text style={[styles.unitPriceName, { color: isDark ? '#f9fafb' : '#111827' }]}>
-                        {unit.name}
-                        {unit.is_base_unit ? '  (base)' : ''}
+                        {(unitVariantNames[unit.id] || unit.name).trim()}
                       </Text>
                       <Text style={[styles.unitPriceDetail, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
-                        {unit.is_base_unit ? 'Smallest sellable unit' : `1 ${unit.name} = ${unit.conversion_factor_to_base} base`}
+                        {unit.is_base_unit ? 'Single item' : `${unit.conversion_factor_to_base} ${baseUnit?.name || 'items'}`}
                       </Text>
                     </View>
-
-                    <Input
-                      label={`Variant label for this unit (e.g. ${unit.name})`}
-                      value={unitVariantNames[unit.id] || ''}
-                      onChangeText={(val: string) => {
-                        setUnitVariantNames(prev => ({ ...prev, [unit.id]: val }));
-                        validateUnitVariantName(unit.id, val);
-                      }}
-                      onBlur={() => validateUnitVariantName(unit.id, unitVariantNames[unit.id] || '')}
-                      placeholder={unit.name}
-                      required
-                    />
-                    {unitNameErrors[unit.id] ? (
-                      <Text style={styles.barcodeErrorText}>{unitNameErrors[unit.id]}</Text>
-                    ) : (
-                      <Text style={[styles.hintText, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
-                        Shown after the family name, e.g. "{(name || 'Coca-Cola').trim()} ({(unitVariantNames[unit.id] || unit.name).trim()})".
-                      </Text>
-                    )}
 
                     <View style={styles.unitCardFields}>
                       <View style={styles.unitCardField}>
@@ -1030,7 +1388,7 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
                     <Text style={[styles.hintText, { color: isDark ? '#9ca3af' : '#6b7280', marginTop: -8 }]}>
                       {unit.is_base_unit
                         ? `Total stock: ${units.reduce((sum, u) => sum + ((parseInt(unitStock[u.id] || '0') || 0) * (u.conversion_factor_to_base || 1)), 0)} ${(unitVariantNames[unit.id] || unit.name).trim()} (${units.filter(u => !u.is_base_unit).map(u => `${parseInt(unitStock[u.id] || '0') || 0} ${(unitVariantNames[u.id] || u.name).trim()}`).concat([`${parseInt(unitStock[unit.id] || '0') || 0} loose`]).join(' + ')})`
-                        : `${parseInt(unitStock[unit.id] || '0') || 0} × ${unit.conversion_factor_to_base} = ${(parseInt(unitStock[unit.id] || '0') || 0) * (unit.conversion_factor_to_base || 1)} base units`}
+                        : `${parseInt(unitStock[unit.id] || '0') || 0} × ${unit.conversion_factor_to_base} = ${(parseInt(unitStock[unit.id] || '0') || 0) * (unit.conversion_factor_to_base || 1)} ${baseUnit?.name || 'base units'}`}
                     </Text>
                     {unit.is_base_unit && (
                       <Input
@@ -1044,42 +1402,76 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
                       />
                     )}
 
-                    <Input
-                      label="Barcode (optional, generated on save)"
-                      value={unitBarcodes[unit.id] || ''}
-                      onChangeText={(val: string) => {
-                        setUnitBarcodes(prev => ({ ...prev, [unit.id]: val }));
-                        validateUnitBarcode(unit.id, val);
-                      }}
-                      onBlur={() => { if (validateUnitBarcode(unit.id, unitBarcodes[unit.id] || '')) void checkTypedBarcode(unitBarcodes[unit.id] || '', unit.id); }}
-                      placeholder="Scan or enter"
-                    />
-                    {unitBarcodeErrors[unit.id] ? (
-                      <Text style={styles.barcodeErrorText}>{unitBarcodeErrors[unit.id]}</Text>
-                    ) : null}
-                    {/* Full-width row so the two buttons never squeeze or wrap */}
-                    <View style={styles.barcodeActions}>
-                      <TouchableOpacity
-                        style={[styles.scanButton, styles.barcodeActionButton, { backgroundColor: isDark ? '#374151' : '#eff6ff' }]}
-                        onPress={() => {
-                          setScanningUnitId(unit.id);
-                          setShowBarcodeScanner(true);
+                    {(openUnitExtras[unit.id] || unitNameErrors[unit.id] || unitBarcodeErrors[unit.id]) ? (
+                      <View style={styles.unitExtras}>
+                      <Input
+                        label={`Name shown for this size (e.g. ${unit.name})`}
+                        value={unitVariantNames[unit.id] || ''}
+                        onChangeText={(val: string) => {
+                          setUnitVariantNames(prev => ({ ...prev, [unit.id]: val }));
+                          validateUnitVariantName(unit.id, val);
                         }}
-                      >
-                        <Barcode size={18} color="#2563eb" />
-                        <Text style={[styles.scanButtonText, { color: '#2563eb' }]} numberOfLines={1}>Scan</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.scanButton, styles.barcodeActionButton, { backgroundColor: isDark ? '#374151' : '#eff6ff' }, generatingFor === unit.id && { opacity: 0.6 }]}
-                        onPress={() => handleGenerateBarcode(unit.id)}
-                        disabled={generatingFor !== null}
-                      >
-                        <RefreshCw size={18} color="#2563eb" />
-                        <Text style={[styles.scanButtonText, { color: '#2563eb' }]} numberOfLines={1}>
-                          {generatingFor === unit.id ? 'Generating…' : 'Generate'}
+                        onBlur={() => validateUnitVariantName(unit.id, unitVariantNames[unit.id] || '')}
+                        placeholder={unit.name}
+                        required
+                      />
+                      {unitNameErrors[unit.id] ? (
+                        <Text style={styles.barcodeErrorText}>{unitNameErrors[unit.id]}</Text>
+                      ) : (
+                        <Text style={[styles.hintText, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
+                          Shown after the family name, e.g. "{(name || 'Coca-Cola').trim()} ({(unitVariantNames[unit.id] || unit.name).trim()})".
                         </Text>
+                      )}
+
+                      <Input
+                        label="Barcode (optional, made on save if empty)"
+                        value={unitBarcodes[unit.id] || ''}
+                        onChangeText={(val: string) => {
+                          setUnitBarcodes(prev => ({ ...prev, [unit.id]: val }));
+                          validateUnitBarcode(unit.id, val);
+                        }}
+                        onBlur={() => { if (validateUnitBarcode(unit.id, unitBarcodes[unit.id] || '')) void checkTypedBarcode(unitBarcodes[unit.id] || '', unit.id); }}
+                        placeholder="Scan or enter"
+                      />
+                      {unitBarcodeErrors[unit.id] ? (
+                        <Text style={styles.barcodeErrorText}>{unitBarcodeErrors[unit.id]}</Text>
+                      ) : null}
+                      {/* Full-width row so the two buttons never squeeze or wrap */}
+                      <View style={styles.barcodeActions}>
+                        <TouchableOpacity
+                          style={[styles.scanButton, styles.barcodeActionButton, { backgroundColor: isDark ? '#374151' : '#eff6ff' }]}
+                          onPress={() => {
+                            setScanningUnitId(unit.id);
+                            setShowBarcodeScanner(true);
+                          }}
+                        >
+                          <Barcode size={18} color="#2563eb" />
+                          <Text style={[styles.scanButtonText, { color: '#2563eb' }]} numberOfLines={1}>Scan</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.scanButton, styles.barcodeActionButton, { backgroundColor: isDark ? '#374151' : '#eff6ff' }, generatingFor === unit.id && { opacity: 0.6 }]}
+                          onPress={() => handleGenerateBarcode(unit.id)}
+                          disabled={generatingFor !== null}
+                        >
+                          <RefreshCw size={18} color="#2563eb" />
+                          <Text style={[styles.scanButtonText, { color: '#2563eb' }]} numberOfLines={1}>
+                            {generatingFor === unit.id ? 'Generating…' : 'Generate'}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                      </View>
+                    ) : (
+                      <TouchableOpacity
+                        style={styles.unitExtrasToggle}
+                        onPress={() => setOpenUnitExtras(prev => ({ ...prev, [unit.id]: true }))}
+                        accessibilityRole="button"
+                      >
+                        <Text style={styles.unitExtrasToggleText} numberOfLines={1}>
+                          Name and barcode{unitBarcodes[unit.id] ? ` · ${unitBarcodes[unit.id]}` : ''}
+                        </Text>
+                        <ChevronDown size={16} color="#2563eb" />
                       </TouchableOpacity>
-                    </View>
+                    )}
                   </View>
                 ))}
               </View>
@@ -1113,7 +1505,25 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
           )}
         </Card>
       </ScrollView>
+      )}
 
+      {stepped ? (
+        <View style={styles.footer}>
+          <Button
+            title={wizardStep === 1 ? t('common.cancel', 'Cancel') : t('productWizard.back')}
+            variant="outline"
+            onPress={wizardBack}
+            disabled={loading || packSaving}
+            style={styles.footerButton}
+          />
+          <Button
+            title={wizardStep === 3 ? t('productFlow.next') : t('productWizard.next')}
+            onPress={() => { void wizardNext(); }}
+            loading={loading || packSaving}
+            style={wizardStep === 3 ? styles.footerButtonWide : styles.footerButton}
+          />
+        </View>
+      ) : (
       <View style={styles.footer}>
         <Button
           title="Cancel"
@@ -1128,6 +1538,7 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
           style={styles.footerButton}
         />
       </View>
+      )}
 
       {/* Barcode Scanner Modal */}
       <Modal
@@ -1194,7 +1605,7 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
         >
           <View style={[styles.pickerModal, { backgroundColor: isDark ? '#1f2937' : '#ffffff' }]}>
             <Text style={[styles.pickerModalTitle, { color: isDark ? '#f9fafb' : '#111827' }]}>
-              Select Unit Group
+              Sold in packs?
             </Text>
             <ScrollView style={styles.pickerScrollView}>
               <TouchableOpacity
@@ -1208,7 +1619,7 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
                 }}
               >
                 <Text style={[styles.pickerOptionText, { color: isDark ? '#f9fafb' : '#111827' }]}>
-                  None
+                  No, one at a time
                 </Text>
               </TouchableOpacity>
               {unitGroups.map((group) => (
@@ -1226,10 +1637,15 @@ export default function ProductForm({ product: productProp, onSave, onCancel, on
                   <Text style={[styles.pickerOptionText, { color: isDark ? '#f9fafb' : '#111827' }]}>
                     {group.name}
                   </Text>
+                  {groupSummaries[group.id] ? (
+                    <Text style={[styles.pickerHint, { color: isDark ? '#9ca3af' : '#6b7280', textAlign: 'left', marginTop: 2, paddingVertical: 0, fontStyle: 'normal' }]}>
+                      {groupSummaries[group.id]}
+                    </Text>
+                  ) : null}
                 </TouchableOpacity>
               ))}
               <Text style={[styles.pickerHint, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
-                Manage unit groups in Inventory - Units
+                Tap + next to the picker to add a new pack size
               </Text>
             </ScrollView>
           </View>
@@ -1266,6 +1682,16 @@ const styles = StyleSheet.create({
   moreDetailsButton: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: 10, padding: 14, marginTop: 4 },
   moreDetailsTitle: { fontSize: 15, fontWeight: '600' },
   moreDetailsHint: { fontSize: 12, marginTop: 2 },
+  stepLabel: { fontSize: 12, fontWeight: '700', color: '#2563eb', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 2 },
+  restockLink: { flexDirection: 'row', alignItems: 'center', gap: 8, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10, marginTop: -4, marginBottom: 12 },
+  restockLinkText: { flex: 1, fontSize: 14, fontWeight: '600', color: '#2563eb' },
+  footerButtonWide: { flex: 1.4 },
+  unitExtras: { marginTop: 4 },
+  unitExtrasToggle: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 8 },
+  unitExtrasToggleText: { flex: 1, color: '#2563eb', fontWeight: '600', fontSize: 14 },
+  wizardLabel: { fontSize: 14, fontWeight: '600', marginBottom: 8 },
+  wizardBarcodeRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
+  wizardScanIcon: { width: 48, height: 48, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
   fewerDetailsButton: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 12 },
   container: {
     flex: 1,

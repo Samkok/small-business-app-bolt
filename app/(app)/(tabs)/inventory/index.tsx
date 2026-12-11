@@ -13,7 +13,6 @@ import {
   TextInput,
   Animated,
   Platform,
-  Easing
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
 import { productInsightService } from '@/src/services/productInsight';
@@ -24,17 +23,17 @@ import { useAuth } from '@/src/context/AuthContext';
 import { Card } from '@/src/components/ui/Card';
 import { Button } from '@/src/components/ui/Button';
 import { LoadingSpinner } from '@/src/components/ui/LoadingSpinner';
-import { TabButton } from '@/src/components/ui/TabButton';
 import { SkeletonProductCard, SkeletonCard, SkeletonLoader, SkeletonList } from '@/src/components/ui/SkeletonLoader';
 import { ProductCard } from '@/src/components/products/ProductCard';
 import { BatchHistoryCard } from '@/src/components/inventory/BatchHistoryCard';
-import ProductForm from '@/src/components/products/ProductForm';
+import AddProductFlow, { ProductFlowResult } from '@/src/components/products/AddProductFlow';
+import { BottomSheet } from '@/src/components/ui/BottomSheet';
 import ImportStockForm from '@/src/components/inventory/ImportStockForm';
 import { ReceiveBatchSheet, ReceiveBatchResult } from '@/src/components/inventory/ReceiveBatchSheet';
 import { receivedMessage } from '@/src/utils/batchStatus';
 import EditBatchForm from '@/src/components/inventory/EditBatchForm';
 import BarcodeScanner from '@/src/components/inventory/BarcodeScanner';
-import { Package, Plus, Search, ChartBar as BarChart3, TriangleAlert as AlertTriangle, Barcode, History, TrendingUp, Archive, ArrowUp, X, Trash2, SquareCheck as CheckSquare, Square, Filter, Calendar, ArrowDown, ShoppingCart, Clock, CalendarDays, Sparkles, Layers, Download, ClipboardList, PackageMinus, Truck, ChevronRight } from 'lucide-react-native';
+import { Package, Plus, Search, ChartBar as BarChart3, TriangleAlert as AlertTriangle, Barcode, History, Archive, ArrowUp, X, Trash2, SquareCheck as CheckSquare, Square, Filter, Calendar, ArrowDown, ShoppingCart, Clock, CalendarDays, Sparkles, Layers, Download, ClipboardList, PackageMinus, Truck, ChevronRight, Ellipsis as MoreHorizontal } from 'lucide-react-native';
 import { productService } from '@/src/services/products';
 import { batchImportService } from '@/src/services/batchImport';
 import { productTransactionService } from '@/src/services/productTransactions';
@@ -51,6 +50,45 @@ import { dataCache } from '@/src/lib/dataCache';
 import { SheetModal } from '@/src/components/ui/SheetModal';
 
 const PRODUCTS_PER_PAGE = 5;
+
+/** One half of the Products | Imports switch at the top of the screen. */
+function SegmentButton({ label, count, badge, active, onPress, isDark }: {
+  label: string; count?: number; badge?: number; active: boolean; onPress: () => void; isDark: boolean;
+}) {
+  return (
+    <TouchableOpacity
+      style={[styles.segment, active && { backgroundColor: isDark ? '#1f2937' : '#ffffff' }, active && styles.segmentActive]}
+      onPress={onPress}
+      accessibilityRole="tab"
+      accessibilityState={{ selected: active }}
+    >
+      <Text style={[styles.segmentText, { color: active ? (isDark ? '#f9fafb' : '#111827') : (isDark ? '#9ca3af' : '#6b7280') }]}>
+        {label}{count != null ? ` ${count}` : ''}
+      </Text>
+      {!!badge && (
+        <View style={styles.segmentBadge}>
+          <Text style={styles.segmentBadgeText}>{badge > 99 ? '99+' : badge}</Text>
+        </View>
+      )}
+    </TouchableOpacity>
+  );
+}
+
+/** A row of the "More" sheet: the tools that used to sit above the product list. */
+function MenuRow({ icon, label, hint, onPress, isDark }: {
+  icon: React.ReactNode; label: string; hint?: string; onPress: () => void; isDark: boolean;
+}) {
+  return (
+    <TouchableOpacity style={[styles.menuRow, { borderBottomColor: isDark ? '#374151' : '#f3f4f6' }]} onPress={onPress} accessibilityRole="button">
+      {icon}
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.menuRowLabel, { color: isDark ? '#f9fafb' : '#111827' }]}>{label}</Text>
+        {!!hint && <Text style={[styles.menuRowHint, { color: isDark ? '#9ca3af' : '#6b7280' }]}>{hint}</Text>}
+      </View>
+      <ChevronRight size={18} color={isDark ? '#6b7280' : '#9ca3af'} />
+    </TouchableOpacity>
+  );
+}
 
 export default function InventoryScreen() {
   const [activeTab, setActiveTab] = useState<'products' | 'history'>('products');
@@ -82,6 +120,9 @@ export default function InventoryScreen() {
   const [sortOrder, setSortOrder] = useState<'newest' | 'oldest'>('newest');
   // The order being marked as arrived in the receive sheet
   const [receivingBatch, setReceivingBatch] = useState<any>(null);
+  // "More" sheet: archived products and the stock tools; the chosen action runs once it has closed
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const pendingMenuAction = useRef<(() => void) | null>(null);
   const editAfterReceiveSheet = useRef<any>(null);
   const [unitGroupsCache, setUnitGroupsCache] = useState<Record<string, Unit[]>>({});
   const [unitPricesCache, setUnitPricesCache] = useState<Record<string, ProductUnit[]>>({});
@@ -117,7 +158,6 @@ export default function InventoryScreen() {
   const flatListRef = useRef<FlatList>(null);
   const historyFlatListRef = useRef<FlatList>(null);
   const scrollY = useRef(new Animated.Value(0)).current;
-  const glowAnim = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     loadData();
@@ -130,20 +170,6 @@ export default function InventoryScreen() {
     }
   }, [wasOffline, isConnected]);
 
-  useEffect(() => {
-    if (!isConnected) {
-      glowAnim.setValue(1);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.sequence([
-        Animated.timing(glowAnim, { toValue: 1, duration: 1200, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-        Animated.timing(glowAnim, { toValue: 0, duration: 1200, easing: Easing.inOut(Easing.ease), useNativeDriver: true }),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [glowAnim, isConnected]);
 
   useEffect(() => {
     if (searchQuery.trim() === '') {
@@ -423,9 +449,15 @@ export default function InventoryScreen() {
     await loadData(true);
   };
 
-  const handleProductSave = (product: any) => {
+  const handleProductSave = (result: ProductFlowResult) => {
     setShowProductForm(false);
     setSelectedProduct(null);
+    // Stock added in step 2 (or a restock): stock, imports and the on-the-way count all moved
+    if (result.stockAdded) {
+      if (result.created) setTotalProducts(prev => prev + 1);
+      loadData(true);
+      return;
+    }
     // Refresh the current page to show updated product
     loadProducts(0, true);
     // A changed minimum or stock moves the low-stock badge
@@ -449,10 +481,6 @@ export default function InventoryScreen() {
     loadData();
   };
 
-  const handleRecordImport = (product: any) => {
-    setImportProduct(product);
-    setShowImportForm(true);
-  };
 
   const handleEditProduct = (product: any) => {
     setSelectedProduct(product);
@@ -658,6 +686,16 @@ export default function InventoryScreen() {
         }
       ]
     );
+  };
+
+  const runFromMenu = (action: () => void) => {
+    pendingMenuAction.current = action;
+    setShowMoreMenu(false);
+  };
+
+  const handleShowArchivedFromMenu = () => {
+    setActiveTab('products');
+    void handleShowArchived();
   };
 
   const handleLowStockPress = () => {
@@ -950,29 +988,9 @@ export default function InventoryScreen() {
     if (loading) {
       return (
         <View style={styles.tabContent}>
-          <View style={styles.summaryCards}>
-            <SkeletonCard style={styles.summaryCard}>
-              <SkeletonLoader height={20} width={20} borderRadius={10} style={{ marginBottom: 8 }} />
-              <SkeletonLoader height={24} width="50%" style={{ marginBottom: 6 }} />
-              <SkeletonLoader height={12} width="70%" />
-            </SkeletonCard>
-            <SkeletonCard style={styles.summaryCard}>
-              <SkeletonLoader height={20} width={20} borderRadius={10} style={{ marginBottom: 8 }} />
-              <SkeletonLoader height={24} width="50%" style={{ marginBottom: 6 }} />
-              <SkeletonLoader height={12} width="70%" />
-            </SkeletonCard>
-          </View>
-          <View>
-            <SkeletonCard style={{ marginBottom: 16, padding: 12 }}>
-              <View style={styles.summaryContent}>
-                <SkeletonLoader height={16} width={16} borderRadius={8} />
-                <View style={styles.summaryText}>
-                  <SkeletonLoader height={14} width="60%" style={{ marginBottom: 4 }} />
-                  <SkeletonLoader height={12} width="80%"  />
-                  <SkeletonLoader height={12} width="80%" />
-                </View>
-              </View>
-            </SkeletonCard>
+          <View style={styles.quickRow}>
+            <SkeletonLoader height={40} width="48%" borderRadius={10} />
+            <SkeletonLoader height={40} width="48%" borderRadius={10} />
           </View>
           <SkeletonList itemComponent={SkeletonProductCard} itemCount={5} />
         </View>
@@ -984,45 +1002,22 @@ export default function InventoryScreen() {
     // search, stat cards and tool banners left the list a strip about 200 points tall.
     const listHeader = (
       <View>
-        <View style={styles.filterRow}>
-          <TouchableOpacity
-            style={[
-              styles.filterButton,
-              {
-                backgroundColor: !showArchived ? '#2563eb' : (isDark ? '#374151' : '#f3f4f6'),
-                borderColor: !showArchived ? '#2563eb' : (isDark ? '#4b5563' : '#d1d5db'),
-              }
-            ]}
-            onPress={handleShowActive}
-          >
-            <Package size={16} color={!showArchived ? '#ffffff' : (isDark ? '#f9fafb' : '#374151')} />
-            <Text style={[
-              styles.filterButtonText,
-              { color: !showArchived ? '#ffffff' : (isDark ? '#f9fafb' : '#374151') }
-            ]}>
-              {t('inventory.active')} ({totalProducts})
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.filterButton,
-              {
-                backgroundColor: showArchived ? '#2563eb' : (isDark ? '#374151' : '#f3f4f6'),
-                borderColor: showArchived ? '#2563eb' : (isDark ? '#4b5563' : '#d1d5db'),
-              }
-            ]}
-            onPress={handleShowArchived}
-          >
-            <Archive size={16} color={showArchived ? '#ffffff' : (isDark ? '#f9fafb' : '#374151')} />
-            <Text style={[
-              styles.filterButtonText,
-              { color: showArchived ? '#ffffff' : (isDark ? '#f9fafb' : '#374151') }
-            ]}>
-              {t('inventory.archived')} ({totalArchivedProducts})
-            </Text>
-          </TouchableOpacity>
-        </View>
+        {showArchived && (
+          <View style={[styles.archivedBar, { backgroundColor: isDark ? '#1f2937' : '#f3f4f6' }]}>
+            <Archive size={18} color={isDark ? '#d1d5db' : '#4b5563'} />
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.archivedBarTitle, { color: isDark ? '#f9fafb' : '#111827' }]}>
+                {t('inventoryPage.archivedTitle', { count: totalArchivedProducts })}
+              </Text>
+              <Text style={[styles.archivedBarHint, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
+                {t('inventoryPage.archivedHint')}
+              </Text>
+            </View>
+            <TouchableOpacity onPress={handleShowActive} accessibilityRole="button" style={styles.archivedBarButton}>
+              <Text style={styles.archivedBarButtonText}>{t('inventoryPage.backToProducts')}</Text>
+            </TouchableOpacity>
+          </View>
+        )}
 
         <View style={styles.searchContainer}>
           <View style={[styles.searchInputContainer, { backgroundColor: isDark ? '#374151' : '#ffffff' }]}>
@@ -1046,94 +1041,45 @@ export default function InventoryScreen() {
             <TouchableOpacity
               style={[styles.barcodeButton, { backgroundColor: isDark ? '#374151' : '#ffffff' }]}
               onPress={() => setShowBarcodeScanner(true)}
+              accessibilityLabel="Scan barcode"
             >
               <Barcode size={20} color="#2563eb" />
             </TouchableOpacity>
           )}
         </View>
 
+        {/* Two shortcuts instead of stat cards and a tools row (the tools are under More) */}
         {!showArchived && (
-          <>
-            <View style={styles.summaryCards}>
-              <Card style={styles.summaryCard}>
-                <View style={styles.summaryIconRow}>
-                  <Package size={20} color="#2563eb" />
-                  <Text style={[styles.summaryValue, { color: isDark ? '#f9fafb' : '#111827' }]}>
-                    {totalProducts}
-                  </Text>
+          <View style={styles.quickRow}>
+            <TouchableOpacity
+              style={[styles.quickChip, {
+                backgroundColor: lowStockCount > 0 ? (isDark ? '#431407' : '#fff7ed') : (isDark ? '#1f2937' : '#ffffff'),
+                borderColor: lowStockCount > 0 ? (isDark ? '#ea580c' : '#fed7aa') : (isDark ? '#374151' : '#e5e7eb'),
+              }]}
+              onPress={handleLowStockPress}
+              accessibilityRole="button"
+            >
+              <AlertTriangle size={16} color={lowStockCount > 0 ? '#ea580c' : (isDark ? '#9ca3af' : '#6b7280')} />
+              <Text style={[styles.quickChipText, { color: lowStockCount > 0 ? '#c2410c' : (isDark ? '#d1d5db' : '#4b5563') }]} numberOfLines={1}>
+                {lowStockCount > 0 ? t('inventoryPage.lowStock', { count: lowStockCount }) : t('inventoryPage.noLowStock')}
+              </Text>
+              <ChevronRight size={14} color={lowStockCount > 0 ? '#ea580c' : (isDark ? '#6b7280' : '#9ca3af')} />
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.quickChip, { backgroundColor: isDark ? '#1e3a5f' : '#eff6ff', borderColor: isDark ? '#2563eb' : '#bfdbfe' }]}
+              onPress={() => router.push('/inventory/product-insight')}
+              accessibilityRole="button"
+            >
+              <Sparkles size={16} color="#2563eb" />
+              <Text style={[styles.quickChipText, { color: '#2563eb' }]} numberOfLines={1}>{t('inventoryPage.insight')}</Text>
+              {mustOrderCount > 0 && (
+                <View style={styles.insightBadge} accessibilityLabel={`${mustOrderCount} products to order`}>
+                  <Text style={styles.insightBadgeText}>{mustOrderCount > 99 ? '99+' : mustOrderCount}</Text>
                 </View>
-                <Text style={[styles.summaryLabel, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-                  Total Products
-                </Text>
-                <Animated.View style={{
-                  marginTop: 8,
-                  opacity: glowAnim.interpolate({ inputRange: [0, 1], outputRange: [0.7, 1] }),
-                }}>
-                  <TouchableOpacity
-                    style={[styles.insightButton, { backgroundColor: isDark ? '#1e3a5f' : '#dbeafe', borderColor: isDark ? '#2563eb' : '#93c5fd', borderWidth: 1 }]}
-                    onPress={() => router.push('/inventory/product-insight')}
-                    activeOpacity={0.75}
-                  >
-                    <Sparkles size={13} color="#2563eb" />
-                    <Text style={styles.insightButtonText}>View Insight</Text>
-                    {mustOrderCount > 0 && (
-                      <View style={styles.insightBadge} accessibilityLabel={`${mustOrderCount} products to order`}>
-                        <Text style={styles.insightBadgeText}>{mustOrderCount > 99 ? '99+' : mustOrderCount}</Text>
-                      </View>
-                    )}
-                  </TouchableOpacity>
-                </Animated.View>
-              </Card>
-
-              <TouchableOpacity onPress={handleLowStockPress} style={styles.summaryCard}>
-                <Card style={styles.summaryCardInner}>
-                  <View style={styles.summaryIconRow}>
-                    <AlertTriangle size={20} color={lowStockCount > 0 ? '#ea580c' : (isDark ? '#9ca3af' : '#6b7280')} />
-                    <Text style={[styles.summaryValue, { color: lowStockCount > 0 ? '#ea580c' : (isDark ? '#f9fafb' : '#111827') }]}>
-                      {lowStockCount}
-                    </Text>
-                    {lowStockCount > 0 && (
-                      <View style={styles.alertDot} />
-                    )}
-                  </View>
-                  <Text style={[styles.summaryLabel, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-                    {t('inventory.lowStock')}
-                  </Text>
-                  <Text style={[styles.summaryAction, { color: '#ea580c' }]}>
-                    Tap to view →
-                  </Text>
-                </Card>
-              </TouchableOpacity>
-            </View>
-
-            {/* One row of tools instead of a banner plus two cards: the list starts higher */}
-            <View style={styles.toolsRow}>
-              <TouchableOpacity
-                style={[styles.toolChip, { backgroundColor: isDark ? '#134e4a' : '#f0fdfa', borderColor: isDark ? '#0d9488' : '#99f6e4' }]}
-                onPress={() => router.push('/inventory/unit-groups')}
-                activeOpacity={0.7}
-              >
-                <Layers size={16} color="#0d9488" />
-                <Text style={[styles.toolChipText, { color: isDark ? '#2dd4bf' : '#0d9488' }]}>Unit Groups</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.toolChip, { backgroundColor: isDark ? '#3b2f0b' : '#fffbeb', borderColor: isDark ? '#d97706' : '#fde68a' }]}
-                onPress={() => router.push('/inventory/stock-count')}
-                activeOpacity={0.7}
-              >
-                <ClipboardList size={16} color="#d97706" />
-                <Text style={[styles.toolChipText, { color: isDark ? '#fbbf24' : '#b45309' }]}>Stock Count</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.toolChip, { backgroundColor: isDark ? '#3f1d1d' : '#fef2f2', borderColor: isDark ? '#dc2626' : '#fecaca' }]}
-                onPress={() => router.push('/inventory/stock-adjustments')}
-                activeOpacity={0.7}
-              >
-                <PackageMinus size={16} color="#dc2626" />
-                <Text style={[styles.toolChipText, { color: isDark ? '#f87171' : '#b91c1c' }]}>Adjustments</Text>
-              </TouchableOpacity>
-            </View>
-          </>
+              )}
+              <ChevronRight size={14} color="#2563eb" />
+            </TouchableOpacity>
+          </View>
         )}
 
         {isSearching && (
@@ -1289,27 +1235,6 @@ export default function InventoryScreen() {
 
     const renderHistoryHeader = () => (
       <>
-        {/* Import Button */}
-        <Card style={styles.importButtonCard}>
-          <View style={styles.importButtonHeader}>
-            <View style={styles.importButtonTitleContainer}>
-              <TrendingUp size={20} color="#2563eb" />
-              <Text style={[styles.importButtonTitle, { color: isDark ? '#f9fafb' : '#111827' }]}>
-                Import Stock
-              </Text>
-            </View>
-            <Text style={[styles.importButtonSubtitle, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-              Add new inventory with detailed cost tracking. Select one or multiple products as needed.
-            </Text>
-          </View>
-          
-          <Button
-            title={t('inventory.importStock')}
-            onPress={() => setShowImportForm(true)}
-            style={styles.importButton}
-          />
-        </Card>
-
         {/* Search and Filter Bar for Import History */}
         <View style={styles.batchSearchContainer}>
           <View style={[styles.searchInputContainer, { backgroundColor: isDark ? '#374151' : '#ffffff', flex: 1 }]}>
@@ -1486,31 +1411,40 @@ export default function InventoryScreen() {
         <Text style={[styles.title, { color: isDark ? '#f9fafb' : '#111827' }]}>
           {t('inventory.title')}
         </Text>
+        <TouchableOpacity
+          style={[styles.moreButton, { backgroundColor: isDark ? '#374151' : '#ffffff', borderColor: isDark ? '#4b5563' : '#e5e7eb' }]}
+          onPress={() => setShowMoreMenu(true)}
+          accessibilityRole="button"
+          accessibilityLabel={t('inventoryMenu.title')}
+        >
+          <MoreHorizontal size={20} color={isDark ? '#f9fafb' : '#374151'} />
+          <Text style={[styles.moreButtonText, { color: isDark ? '#f9fafb' : '#374151' }]}>{t('inventoryMenu.title')}</Text>
+        </TouchableOpacity>
       </View>
 
-      <View style={styles.tabs}>
-        <TabButton
-          title={t('inventory.products')}
-          icon={<Package size={18} color={activeTab === 'products' ? '#ffffff' : (isDark ? '#f9fafb' : '#374151')} />}
-          isActive={activeTab === 'products'}
+      <View style={[styles.segmentBar, { backgroundColor: isDark ? '#374151' : '#e5e7eb' }]} accessibilityRole="tablist">
+        <SegmentButton
+          label={t('inventory.products')}
+          count={totalProducts}
+          active={activeTab === 'products'}
           onPress={() => setActiveTab('products')}
           isDark={isDark}
         />
-        <TabButton
-          title={t('inventory.importHistory')}
-          icon={<Archive size={18} color={activeTab === 'history' ? '#ffffff' : (isDark ? '#f9fafb' : '#374151')} />}
-          isActive={activeTab === 'history'}
+        <SegmentButton
+          label={t('inventoryPage.imports')}
+          badge={ordersOnTheWay}
+          active={activeTab === 'history'}
           onPress={() => setActiveTab('history')}
           isDark={isDark}
         />
       </View>
 
-      {ordersOnTheWay > 0 && (
+      {/* On the Products tab only: on Imports the orders on the way are already listed first */}
+      {ordersOnTheWay > 0 && activeTab === 'products' && (
         <TouchableOpacity
           style={[styles.onTheWayBanner, { backgroundColor: isDark ? '#78350f55' : '#fef3c7' }]}
           activeOpacity={0.8}
           onPress={() => {
-            // Orders on the way are listed first in the history, so the top is where they are
             setActiveTab('history');
             setTimeout(scrollHistoryToTop, 50);
           }}
@@ -1521,7 +1455,7 @@ export default function InventoryScreen() {
             <Text style={styles.onTheWayTitle}>{t('receiveBatch.ordersOnTheWay', { count: ordersOnTheWay })}</Text>
             <Text style={[styles.onTheWayHint, { color: isDark ? '#fcd34d' : '#92400e' }]}>{t('receiveBatch.ordersOnTheWayHint')}</Text>
           </View>
-          {activeTab === 'products' && <ChevronRight size={18} color="#b45309" />}
+          <ChevronRight size={18} color="#b45309" />
         </TouchableOpacity>
       )}
 
@@ -1539,32 +1473,82 @@ export default function InventoryScreen() {
         </TouchableOpacity>
       )}
 
-      {activeTab === 'products' && (
-        <View style={styles.fab}>
-          <TouchableOpacity
-            style={styles.fabButtonSecondary}
-            onPress={() => setShowExportModal(true)}
-          >
-            <Download size={22} color="#ffffff" />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.fabButton}
-            onPress={() => setShowProductForm(true)}
-          >
-            <Plus size={24} color="#ffffff" />
-          </TouchableOpacity>
-        </View>
+      {/* One labelled button: what it adds follows the tab */}
+      {!(activeTab === 'products' && showArchived) && !isMultiSelectMode && (
+        <TouchableOpacity
+          style={styles.fab}
+          onPress={() => (activeTab === 'products' ? setShowProductForm(true) : setShowImportForm(true))}
+          accessibilityRole="button"
+        >
+          <Plus size={20} color="#ffffff" />
+          <Text style={styles.fabText}>
+            {activeTab === 'products' ? t('inventory.addProduct') : t('inventoryPage.newImport')}
+          </Text>
+        </TouchableOpacity>
       )}
+
+      <BottomSheet
+        visible={showMoreMenu}
+        onClose={() => setShowMoreMenu(false)}
+        onDismissed={() => {
+          const action = pendingMenuAction.current;
+          pendingMenuAction.current = null;
+          action?.();
+        }}
+        backgroundColor={isDark ? '#1f2937' : '#ffffff'}
+        header={
+          <View style={styles.menuHeader}>
+            <Text style={[styles.menuTitle, { color: isDark ? '#f9fafb' : '#111827' }]}>{t('inventoryMenu.title')}</Text>
+          </View>
+        }
+      >
+        <View style={styles.menuBody}>
+          <MenuRow
+            icon={<Archive size={20} color={isDark ? '#d1d5db' : '#4b5563'} />}
+            label={t('inventoryMenu.archived', { count: totalArchivedProducts })}
+            hint={t('inventoryMenu.archivedHint')}
+            onPress={() => runFromMenu(handleShowArchivedFromMenu)}
+            isDark={isDark}
+          />
+          <MenuRow
+            icon={<ClipboardList size={20} color="#d97706" />}
+            label={t('inventoryMenu.stockCount')}
+            hint={t('inventoryMenu.stockCountHint')}
+            onPress={() => runFromMenu(() => router.push('/inventory/stock-count'))}
+            isDark={isDark}
+          />
+          <MenuRow
+            icon={<PackageMinus size={20} color="#dc2626" />}
+            label={t('inventoryMenu.adjustments')}
+            hint={t('inventoryMenu.adjustmentsHint')}
+            onPress={() => runFromMenu(() => router.push('/inventory/stock-adjustments'))}
+            isDark={isDark}
+          />
+          <MenuRow
+            icon={<Layers size={20} color="#0d9488" />}
+            label={t('inventoryMenu.unitGroups')}
+            hint={t('inventoryMenu.unitGroupsHint')}
+            onPress={() => runFromMenu(() => router.push('/inventory/unit-groups'))}
+            isDark={isDark}
+          />
+          <MenuRow
+            icon={<Download size={20} color="#059669" />}
+            label={t('inventoryMenu.export')}
+            hint={t('inventoryMenu.exportHint')}
+            onPress={() => runFromMenu(() => setShowExportModal(true))}
+            isDark={isDark}
+          />
+        </View>
+      </BottomSheet>
 
       <SheetModal
         visible={showProductForm}
         animationType="slide"
         presentationStyle="pageSheet"
       >
-        <ProductForm
+        <AddProductFlow
           product={selectedProduct}
-          onSave={handleProductSave}
-          onRecordImport={handleRecordImport}
+          onDone={handleProductSave}
           onCancel={() => {
             setShowProductForm(false);
             setSelectedProduct(null);
@@ -2196,42 +2180,42 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 20,
     right: 20,
-    flexDirection: 'column',
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-  },
-  fabButton: {
+    gap: 6,
     backgroundColor: '#2563eb',
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
+    height: 52,
+    paddingHorizontal: 18,
+    borderRadius: 26,
     shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
+    shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.3,
     shadowRadius: 8,
     elevation: 8,
   },
-  fabButtonSecondary: {
-    backgroundColor: '#059669',
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    alignItems: 'center',
-    justifyContent: 'center',
-    shadowColor: '#000',
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
-    shadowOpacity: 0.25,
-    shadowRadius: 6,
-    elevation: 6,
-  },
+  fabText: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
+  moreButton: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 18, paddingHorizontal: 12, paddingVertical: 6 },
+  moreButtonText: { fontSize: 14, fontWeight: '600' },
+  segmentBar: { flexDirection: 'row', marginHorizontal: 16, marginBottom: 12, padding: 3, borderRadius: 10 },
+  segment: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, paddingVertical: 8, borderRadius: 8 },
+  segmentActive: { shadowColor: '#000', shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 2, elevation: 1 },
+  segmentText: { fontSize: 15, fontWeight: '600' },
+  segmentBadge: { backgroundColor: '#d97706', borderRadius: 9, minWidth: 18, height: 18, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
+  segmentBadgeText: { color: '#ffffff', fontSize: 11, fontWeight: '700' },
+  quickRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
+  quickChip: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: 10, paddingHorizontal: 10, paddingVertical: 10 },
+  quickChipText: { flex: 1, fontSize: 14, fontWeight: '600' },
+  archivedBar: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 10, padding: 12, marginBottom: 12 },
+  archivedBarTitle: { fontSize: 15, fontWeight: '700' },
+  archivedBarHint: { fontSize: 12, marginTop: 1 },
+  archivedBarButton: { paddingVertical: 6, paddingLeft: 6 },
+  archivedBarButtonText: { color: '#2563eb', fontSize: 14, fontWeight: '600' },
+  menuHeader: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 8 },
+  menuTitle: { fontSize: 18, fontWeight: '700' },
+  menuBody: { paddingHorizontal: 20, paddingBottom: 32 },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+  menuRowLabel: { fontSize: 16, fontWeight: '600' },
+  menuRowHint: { fontSize: 12, marginTop: 2 },
   backToTopButton: {
     position: 'absolute',
     bottom: 90,
