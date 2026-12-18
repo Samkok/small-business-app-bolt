@@ -18,6 +18,7 @@ import { useAuth } from '@/src/context/AuthContext';
 import { Card } from '@/src/components/ui/Card';
 import { Button } from '@/src/components/ui/Button';
 import Input from '@/src/components/ui/Input';
+import { ChangeLaterNote } from '@/src/components/business/ChangeLaterNote';
 import { LoadingSpinner } from '@/src/components/ui/LoadingSpinner';
 import { OptimizedImage } from '@/src/components/ui/OptimizedImage';
 import { Briefcase, Plus, ChevronRight, ChevronLeft, LogOut, Building, RefreshCw, Sliders } from 'lucide-react-native';
@@ -508,12 +509,14 @@ export default function BusinessSelectionScreen() {
             </Text>
             
             <Input
-              label="Business Name"
+              label={t('onboarding.nameLabel')}
               value={newBusinessName}
               onChangeText={setNewBusinessName}
-              placeholder="Enter business name"
+              placeholder={t('onboarding.namePlaceholder')}
+              autoCapitalize="words"
               required
             />
+            <ChangeLaterNote />
             
             <View style={styles.modalActions}>
               <Button

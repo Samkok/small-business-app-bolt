@@ -7,6 +7,7 @@ import {
   ScrollView,
   TextInput,
   ActivityIndicator,
+  Platform,
 } from 'react-native';
 import { useTranslation } from '@/src/locales';
 import { useTheme } from '@/src/context/ThemeContext';
@@ -19,7 +20,23 @@ import {
   Check,
   Building
 } from 'lucide-react-native';
-import { AccountDeletePreview } from '@/src/services/account';
+import { AccountDeletePreview, type DeleteAccountOptions, type DeleteProgress, type DeleteStage } from '@/src/services/account';
+import { getSignInProviders, getAppleAuthorizationCode } from '@/src/services/socialAuth';
+
+const CONFIRM_WORD = 'DELETE';
+const STAGES: DeleteStage[] = ['businesses', 'memberships', 'profile', 'account', 'signout'];
+
+// Share of the bar each stage has finished when it starts (businesses fill 0 to 0.6 as they go)
+function progressFraction(p: DeleteProgress | null): number {
+  if (!p) return 0.03;
+  switch (p.stage) {
+    case 'businesses': return p.total > 0 ? 0.05 + 0.55 * (p.done / p.total) : 0.05;
+    case 'memberships': return 0.65;
+    case 'profile': return 0.75;
+    case 'account': return 0.85;
+    case 'signout': return 0.97;
+  }
+}
 import { SheetModal } from '@/src/components/ui/SheetModal';
 
 interface DeleteAccountModalProps {
@@ -27,7 +44,8 @@ interface DeleteAccountModalProps {
   userEmail: string;
   preview: AccountDeletePreview;
   onClose: () => void;
-  onComplete: () => void;
+  /** Runs the deletion; reports progress and throws on failure (the modal shows the error). */
+  onComplete: (options: DeleteAccountOptions) => Promise<void>;
 }
 
 type Step = 1 | 2 | 3 | 4;
@@ -49,6 +67,15 @@ export function DeleteAccountModal({
   const [emailInput, setEmailInput] = useState('');
   const [emailError, setEmailError] = useState(false);
   const [deletionError, setDeletionError] = useState<string | null>(null);
+  const [providers, setProviders] = useState<string[]>([]);
+  const [progress, setProgress] = useState<DeleteProgress | null>(null);
+  const [confirming, setConfirming] = useState(false);
+
+  // Apple and Google accounts may have no password and a hidden relay email: they confirm by typing DELETE
+  const confirmByEmail = !!userEmail && providers.includes('email') && !/privaterelay\.appleid\.com$/i.test(userEmail);
+  const usesApple = providers.includes('apple');
+  const confirmTarget = confirmByEmail ? userEmail : CONFIRM_WORD;
+  const confirmMatches = confirmByEmail ? emailInput.trim().toLowerCase() === userEmail.toLowerCase() : emailInput.trim().toUpperCase() === CONFIRM_WORD;
 
   useEffect(() => {
     if (visible) {
@@ -59,6 +86,9 @@ export function DeleteAccountModal({
       setEmailInput('');
       setEmailError(false);
       setDeletionError(null);
+      setProgress(null);
+      setConfirming(false);
+      getSignInProviders().then(setProviders).catch(() => setProviders(['email']));
     }
   }, [visible]);
 
@@ -76,14 +106,33 @@ export function DeleteAccountModal({
     }
   };
 
-  const handleConfirmDelete = () => {
-    if (emailInput.trim() === userEmail) {
-      setCurrentStep(3);
-      setTimeout(() => {
-        onComplete();
-      }, 500);
-    } else {
+  const handleConfirmDelete = async () => {
+    if (!confirmMatches) {
       setEmailError(true);
+      return;
+    }
+    if (confirming) return;
+    setConfirming(true);
+    let appleAuthorizationCode: string | undefined;
+    if (usesApple && Platform.OS === 'ios') {
+      // Apple asks the user to confirm; its code lets the server revoke the app's Apple sign-in
+      const apple = await getAppleAuthorizationCode();
+      if (apple.status === 'cancelled') {
+        setConfirming(false);
+        return;
+      }
+      if (apple.status === 'success') appleAuthorizationCode = apple.code;
+    }
+    setProgress(null);
+    setCurrentStep(3);
+    try {
+      await onComplete({ onProgress: setProgress, appleAuthorizationCode });
+      setCurrentStep(4);
+    } catch (error: any) {
+      console.error('[DeleteAccountModal] deletion failed:', error);
+      setDeletionError(error?.message || t('deleteAccount.errorMessage'));
+    } finally {
+      setConfirming(false);
     }
   };
 
@@ -263,18 +312,23 @@ export function DeleteAccountModal({
       </View>
 
       <Text style={[styles.instructionText, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-        {t('deleteAccount.typeEmail')}
+        {confirmByEmail ? t('deleteAccount.typeEmail') : t('deleteAccount.typeWord', { word: CONFIRM_WORD })}
       </Text>
 
       <View style={styles.emailSection}>
         <Text style={[styles.currentEmailLabel, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
-          {t('deleteAccount.currentEmail')}
+          {confirmByEmail ? t('deleteAccount.currentEmail') : t('deleteAccount.typeThis')}
         </Text>
         <View style={[styles.emailHighlight, { backgroundColor: isDark ? '#374151' : '#f3f4f6' }]}>
           <Text style={[styles.emailText, { color: isDark ? '#f9fafb' : '#111827' }]}>
-            {userEmail}
+            {confirmTarget}
           </Text>
         </View>
+        {usesApple && Platform.OS === 'ios' ? (
+          <Text style={[styles.appleNote, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
+            {t('deleteAccount.appleConfirmNote')}
+          </Text>
+        ) : null}
       </View>
 
       <View style={styles.inputContainer}>
@@ -287,20 +341,20 @@ export function DeleteAccountModal({
               color: isDark ? '#f9fafb' : '#111827',
             }
           ]}
-          placeholder={t('deleteAccount.enterEmail')}
+          placeholder={confirmByEmail ? t('deleteAccount.enterEmail') : CONFIRM_WORD}
           placeholderTextColor={isDark ? '#9ca3af' : '#6b7280'}
           value={emailInput}
           onChangeText={(text) => {
             setEmailInput(text);
             setEmailError(false);
           }}
-          autoCapitalize="none"
+          autoCapitalize={confirmByEmail ? 'none' : 'characters'}
           autoCorrect={false}
-          keyboardType="email-address"
+          keyboardType={confirmByEmail ? 'email-address' : 'default'}
         />
         {emailError && (
           <Text style={[styles.errorText, { color: '#dc2626' }]}>
-            {t('deleteAccount.emailMismatch')}
+            {confirmByEmail ? t('deleteAccount.emailMismatch') : t('deleteAccount.wordMismatch', { word: CONFIRM_WORD })}
           </Text>
         )}
       </View>
@@ -309,7 +363,8 @@ export function DeleteAccountModal({
         title={t('deleteAccount.deleteAccountButton')}
         variant="danger"
         onPress={handleConfirmDelete}
-        disabled={emailInput.trim() !== userEmail}
+        loading={confirming && currentStep === 2}
+        disabled={!confirmMatches || confirming}
         style={styles.deleteButton}
       />
 
@@ -330,22 +385,65 @@ export function DeleteAccountModal({
     </ScrollView>
   );
 
-  const renderStep3 = () => (
-    <View style={styles.stepContainer}>
-      <View style={styles.header}>
-        <ActivityIndicator size="large" color="#2563eb" />
-        <Text style={[styles.stepTitle, { color: isDark ? '#f9fafb' : '#111827', marginTop: 16 }]}>
-          {t('deleteAccount.step3Title')}
-        </Text>
-      </View>
+  const stageLabel = (stage: DeleteStage): string => {
+    if (stage === 'businesses') {
+      const total = progress?.stage === 'businesses' ? progress.total : preview?.ownedBusinesses?.length ?? 0;
+      return total > 0 ? t('deleteAccount.progress.businesses', { count: total }) : t('deleteAccount.progress.businessesNone');
+    }
+    return t(`deleteAccount.progress.${stage}`);
+  };
 
-      <View style={styles.progressContainer}>
-        <Text style={[styles.progressText, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-          {t('deleteAccount.finalizingDeletion')}
+  const renderStep3 = () => {
+    const currentIndex = progress ? STAGES.indexOf(progress.stage) : 0;
+    const fraction = progressFraction(progress);
+    return (
+      <View style={styles.stepContainer}>
+        <View style={styles.header}>
+          <View style={[styles.warningIconContainer, { backgroundColor: isDark ? '#374151' : '#fee2e2' }]}>
+            <Trash2 size={32} color="#dc2626" />
+          </View>
+          <Text style={[styles.stepTitle, { color: isDark ? '#f9fafb' : '#111827' }]}>
+            {t('deleteAccount.step3Title')}
+          </Text>
+        </View>
+
+        <View style={[styles.progressTrack, { backgroundColor: isDark ? '#374151' : '#fee2e2' }]}>
+          <View style={[styles.progressFill, { width: `${Math.round(fraction * 100)}%` }]} />
+        </View>
+
+        <View style={styles.stageList}>
+          {STAGES.map((stage, index) => {
+            const done = index < currentIndex;
+            const active = index === currentIndex;
+            const color = done ? '#10b981' : active ? (isDark ? '#f9fafb' : '#111827') : (isDark ? '#6b7280' : '#9ca3af');
+            const counter = active && stage === 'businesses' && progress && progress.total > 0
+              ? ` (${Math.min(progress.done + 1, progress.total)}/${progress.total})`
+              : '';
+            return (
+              <View key={stage} style={styles.stageRow}>
+                <View style={styles.stageIcon}>
+                  {done ? (
+                    <Check size={18} color="#10b981" />
+                  ) : active ? (
+                    <ActivityIndicator size="small" color="#dc2626" />
+                  ) : (
+                    <View style={[styles.stageDot, { backgroundColor: color }]} />
+                  )}
+                </View>
+                <Text style={[styles.stageText, { color, fontWeight: active ? '600' : '400' }]}>
+                  {stageLabel(stage)}{counter}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+
+        <Text style={[styles.progressText, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
+          {t('deleteAccount.keepOpen')}
         </Text>
       </View>
-    </View>
-  );
+    );
+  };
 
   const renderStep4Success = () => (
     <View style={styles.stepContainer}>
@@ -634,6 +732,45 @@ const styles = StyleSheet.create({
   errorText: {
     fontSize: 12,
     marginTop: 8,
+  },
+  appleNote: {
+    fontSize: 12,
+    lineHeight: 17,
+    marginTop: 10,
+    textAlign: 'center',
+  },
+  progressTrack: {
+    height: 8,
+    borderRadius: 4,
+    overflow: 'hidden',
+    marginBottom: 20,
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 4,
+    backgroundColor: '#dc2626',
+  },
+  stageList: {
+    gap: 12,
+    marginBottom: 20,
+  },
+  stageRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  stageIcon: {
+    width: 24,
+    alignItems: 'center',
+  },
+  stageDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+  },
+  stageText: {
+    fontSize: 15,
+    flexShrink: 1,
   },
   progressContainer: {
     alignItems: 'center',

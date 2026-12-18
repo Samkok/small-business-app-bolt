@@ -10,7 +10,6 @@ import {
   Users,
   ShoppingCart,
   Receipt,
-  Settings
 } from 'lucide-react-native';
 
 export default function TabLayout() {
@@ -24,7 +23,7 @@ export default function TabLayout() {
     backgroundColor: isDark ? '#374151' : '#ffffff',
     borderTopColor: isDark ? '#4b5563' : '#e5e7eb',
     // React Navigation pads both sides by the larger side inset; on iPhone Duo that squeezed the
-    // six tabs into ~300 pt. The corner pill is only at the top, so the bar can use the full width.
+    // tabs into ~300 pt. The corner pill is only at the top, so the bar can use the full width.
     paddingHorizontal: 0,
   };
 
@@ -101,15 +100,14 @@ export default function TabLayout() {
           ),
         }}
       />
+      {/* Settings is not a tab: five tabs is the most iPhone apps show. It opens from the
+          profile picture in the Dashboard header (ProfileButton). */}
       <Tabs.Screen
         name="settings"
         options={{
           title: t('navigation.settings'),
-          tabBarIcon: ({ size, color }) => (
-            <Settings size={size} color={color} />
-          ),
+          href: null,
         }}
-        listeners={({ navigation }) => popToIndex(navigation, 'settings')}
       />
     </Tabs>
   );

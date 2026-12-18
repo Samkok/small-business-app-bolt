@@ -69,6 +69,7 @@ export default function RootLayout() {
                               <Stack.Screen name="(auth)" />
                               <Stack.Screen name="(app)" />
                               <Stack.Screen name="refer/[code]" />
+                              <Stack.Screen name="auth/callback" />
                               <Stack.Screen name="+not-found" />
                             </Stack>
                             <NetworkBanner />

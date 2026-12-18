@@ -1,16 +1,20 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   Modal,
   TouchableOpacity,
+  Animated,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
+import { haptic } from '@/src/lib/haptics';
+import { successSheet } from '@/src/services/postSalePrompts';
 import { useTheme } from '@/src/context/ThemeContext';
 import { useCurrencyContext } from '@/src/context/CurrencyContext';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
-import { CheckCircle, Eye, Plus, X, ReceiptText } from 'lucide-react-native';
+import { CheckCircle, Eye, Plus, X, ReceiptText, PartyPopper } from 'lucide-react-native';
 
 interface PostSaleActionModalProps {
   visible: boolean;
@@ -24,6 +28,8 @@ interface PostSaleActionModalProps {
   onReceipt?: () => void;
   /** Saved offline: there is no sale to open yet, and the receipt is provisional */
   offline?: boolean;
+  /** The business's very first sale: shown as a win, the moment people remember */
+  firstSale?: boolean;
 }
 
 export function PostSaleActionModal({
@@ -36,9 +42,23 @@ export function PostSaleActionModal({
   onNewSale,
   onReceipt,
   offline = false,
+  firstSale = false,
 }: PostSaleActionModalProps) {
   const { isDark } = useTheme();
   const { formatPrice } = useCurrencyContext();
+  const { t } = useTranslation();
+  const pop = useRef(new Animated.Value(0.6)).current;
+  const celebrate = firstSale && !offline;
+
+  // A success tap and a small pop the moment it shows; the permission questions wait until it closes
+  useEffect(() => {
+    if (!visible) return;
+    successSheet.setOpen(true);
+    haptic.success();
+    pop.setValue(0.6);
+    Animated.spring(pop, { toValue: 1, friction: 5, tension: 120, useNativeDriver: true }).start();
+    return () => successSheet.setOpen(false);
+  }, [visible, pop]);
 
   return (
     <Modal
@@ -57,16 +77,29 @@ export function PostSaleActionModal({
           </TouchableOpacity>
 
           <View style={styles.successHeader}>
-            <CheckCircle size={64} color="#10b981" />
+            <Animated.View
+              style={[
+                celebrate && styles.firstIcon,
+                celebrate && { backgroundColor: isDark ? '#064e3b' : '#d1fae5' },
+                { transform: [{ scale: pop }] },
+              ]}
+            >
+              {celebrate ? <PartyPopper size={48} color="#059669" /> : <CheckCircle size={64} color="#10b981" />}
+            </Animated.View>
             <Text style={[styles.successTitle, { color: isDark ? '#f9fafb' : '#111827' }]}>
-              {offline ? 'Sale Saved Offline' : 'Sale Completed!'}
+              {offline ? t('postSale.savedOffline') : celebrate ? t('postSale.firstTitle') : t('postSale.completed')}
             </Text>
+            {celebrate && (
+              <Text style={[styles.firstMessage, { color: isDark ? '#d1d5db' : '#4b5563' }]}>
+                {t('postSale.firstMessage')}
+              </Text>
+            )}
           </View>
 
           <View style={[styles.saleInfoCard, { backgroundColor: isDark ? '#374151' : '#f3f4f6' }]}>
             <View style={styles.saleInfoRow}>
               <Text style={[styles.saleInfoLabel, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-                Amount:
+                {t('postSale.amount')}
               </Text>
               <Text style={[styles.saleInfoValue, { color: isDark ? '#f9fafb' : '#111827' }]}>
                 {formatPrice(saleAmount)}
@@ -74,7 +107,7 @@ export function PostSaleActionModal({
             </View>
             <View style={styles.saleInfoRow}>
               <Text style={[styles.saleInfoLabel, { color: isDark ? '#d1d5db' : '#6b7280' }]}>
-                Customer:
+                {t('postSale.customer')}
               </Text>
               <Text style={[styles.saleInfoValue, { color: isDark ? '#f9fafb' : '#111827' }]} numberOfLines={1}>
                 {customerName}
@@ -84,7 +117,7 @@ export function PostSaleActionModal({
 
           <View style={styles.actionsContainer}>
             <Button
-              title="Create New Sale"
+              title={t('postSale.newSale')}
               onPress={onNewSale}
               icon={<Plus size={20} color="#ffffff" />}
               style={styles.primaryButton}
@@ -102,7 +135,7 @@ export function PostSaleActionModal({
                 onPress={onReceipt}
               >
                 <ReceiptText size={20} color="#2563eb" />
-                <Text style={styles.secondaryButtonText}>{offline ? 'Provisional Receipt' : 'Receipt'}</Text>
+                <Text style={styles.secondaryButtonText}>{offline ? t('postSale.provisionalReceipt') : t('postSale.receipt')}</Text>
               </TouchableOpacity>
             )}
 
@@ -118,7 +151,7 @@ export function PostSaleActionModal({
                 onPress={onViewSale}
               >
                 <Eye size={20} color="#2563eb" />
-                <Text style={styles.secondaryButtonText}>View Sale Details</Text>
+                <Text style={styles.secondaryButtonText}>{t('postSale.viewDetails')}</Text>
               </TouchableOpacity>
             )}
 
@@ -127,7 +160,7 @@ export function PostSaleActionModal({
               onPress={onDismiss}
             >
               <Text style={[styles.tertiaryButtonText, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
-                Dismiss
+                {t('postSale.dismiss')}
               </Text>
             </TouchableOpacity>
           </View>
@@ -166,6 +199,20 @@ const styles = StyleSheet.create({
   successHeader: {
     alignItems: 'center',
     marginBottom: 24,
+  },
+  firstIcon: {
+    width: 88,
+    height: 88,
+    borderRadius: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  firstMessage: {
+    fontSize: 15,
+    lineHeight: 21,
+    textAlign: 'center',
+    marginTop: 8,
+    paddingHorizontal: 8,
   },
   successTitle: {
     fontSize: 24,

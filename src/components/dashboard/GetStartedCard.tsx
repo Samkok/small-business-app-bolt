@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { View, Text, TouchableOpacity, StyleSheet, Animated, Easing } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useFocusEffect } from 'expo-router';
-import { Check, ChevronRight } from 'lucide-react-native';
+import { Check, ChevronRight, PartyPopper } from 'lucide-react-native';
+import { haptic } from '@/src/lib/haptics';
 import { useTranslation } from '@/src/locales';
 import { useTheme } from '@/src/context/ThemeContext';
 import { supabase } from '@/src/config/supabase';
@@ -11,6 +12,7 @@ import { saleEvents } from '@/src/lib/saleEvents';
 import { Card } from '@/src/components/ui/Card';
 
 const hiddenKey = (businessId: string) => `getStarted.hidden.${businessId}`;
+const celebratedKey = (businessId: string) => `getStarted.celebrated.${businessId}`;
 
 // Businesses past this many sales are set up already; the card never shows for them
 const SHOW_BELOW_SALES = 3;
@@ -71,24 +73,96 @@ interface Props {
  * First-run checklist on the dashboard for a new business: add a product, record a sale, set
  * up the receipt. Each step opens the screen that does it. Shown until all three are done or
  * the owner hides it, and never for a business that already has a few sales.
+ *
+ * Creating the account and the business count as the first two steps, already ticked, so the
+ * bar starts 40% full: people push on harder when they are already partway (goal gradient).
+ * When the last step is done the card shows a short "all set" win once, then goes away.
  */
 export function GetStartedCard({ businessId, progress, receiptDone, onAddProduct, onRecordSale, onSetUpReceipt }: Props) {
   const { t } = useTranslation();
   const { isDark } = useTheme();
   const [hidden, setHidden] = useState<boolean | null>(null);
+  // null = not read yet; whether the "all set" win was already shown for this business
+  const [celebrated, setCelebrated] = useState<boolean | null>(null);
+  // Only celebrate a finish seen happen here, not a business that was finished before this card loaded
+  const sawUnfinished = useRef(false);
+  const fill = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     setHidden(null);
-    AsyncStorage.getItem(hiddenKey(businessId))
-      .then((v) => setHidden(v === '1'))
-      .catch(() => setHidden(false));
+    setCelebrated(null);
+    sawUnfinished.current = false;
+    AsyncStorage.multiGet([hiddenKey(businessId), celebratedKey(businessId)])
+      .then(([h, c]) => {
+        setHidden(h[1] === '1');
+        setCelebrated(c[1] === '1');
+      })
+      .catch(() => {
+        setHidden(false);
+        setCelebrated(true);
+      });
   }, [businessId]);
 
   const productDone = progress.productCount > 0;
   const saleDone = progress.saleCount > 0;
   const allDone = productDone && saleDone && receiptDone;
+  // Account and business are done by the time anyone sees this card
+  const total = 5;
+  const doneCount = 2 + [productDone, saleDone, receiptDone].filter(Boolean).length;
 
-  if (!progress.loaded || hidden !== false || allDone || progress.saleCount >= SHOW_BELOW_SALES) return null;
+  if (progress.loaded && !allDone) sawUnfinished.current = true;
+  const showWin = allDone && celebrated === false && sawUnfinished.current;
+
+  useEffect(() => {
+    Animated.timing(fill, {
+      toValue: doneCount / total,
+      duration: 500,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: false,
+    }).start();
+  }, [doneCount, fill]);
+
+  useEffect(() => {
+    if (showWin) haptic.success();
+  }, [showWin]);
+
+  if (!progress.loaded || hidden !== false || celebrated === null) return null;
+  if (allDone && !showWin) return null;
+  if (!allDone && progress.saleCount >= SHOW_BELOW_SALES) return null;
+
+  const text = isDark ? '#f9fafb' : '#111827';
+  const muted = isDark ? '#9ca3af' : '#6b7280';
+  const bar = (
+    <View style={[styles.track, { backgroundColor: isDark ? '#374151' : '#e5e7eb' }]}>
+      <Animated.View
+        style={[styles.trackFill, { width: fill.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] }) }]}
+      />
+    </View>
+  );
+
+  if (showWin) {
+    const finish = () => {
+      setCelebrated(true);
+      AsyncStorage.setItem(celebratedKey(businessId), '1').catch(() => {});
+    };
+    return (
+      <Card style={styles.card}>
+        <View style={styles.winRow}>
+          <View style={[styles.winIcon, { backgroundColor: isDark ? '#064e3b' : '#d1fae5' }]}>
+            <PartyPopper size={24} color="#059669" />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.title, { color: text }]}>{t('getStarted.allSetTitle')}</Text>
+            <Text style={[styles.subtitle, { color: muted }]}>{t('getStarted.allSetMessage')}</Text>
+          </View>
+        </View>
+        {bar}
+        <TouchableOpacity style={styles.winButton} onPress={finish} accessibilityRole="button">
+          <Text style={styles.winButtonText}>{t('getStarted.allSetDone')}</Text>
+        </TouchableOpacity>
+      </Card>
+    );
+  }
 
   const hide = () => {
     setHidden(true);
@@ -102,20 +176,29 @@ export function GetStartedCard({ businessId, progress, receiptDone, onAddProduct
   ];
   // The first step not done yet is the one to do now
   const nextIndex = steps.findIndex((s) => !s.done);
-  const doneCount = steps.filter((s) => s.done).length;
-  const text = isDark ? '#f9fafb' : '#111827';
-  const muted = isDark ? '#9ca3af' : '#6b7280';
 
   return (
     <Card style={styles.card}>
       <View style={styles.header}>
         <View style={{ flex: 1 }}>
           <Text style={[styles.title, { color: text }]}>{t('getStarted.title')}</Text>
-          <Text style={[styles.subtitle, { color: muted }]}>{t('getStarted.progress', { done: doneCount, total: steps.length })}</Text>
+          <Text style={[styles.subtitle, { color: muted }]}>{t('getStarted.progress', { done: doneCount, total })}</Text>
         </View>
         <TouchableOpacity onPress={hide} hitSlop={10} accessibilityRole="button">
           <Text style={[styles.hide, { color: muted }]}>{t('getStarted.hide')}</Text>
         </TouchableOpacity>
+      </View>
+      {bar}
+      {/* The two steps everyone has done: one quiet line, so they count without adding choices */}
+      <View style={styles.doneRow}>
+        {[t('getStarted.accountDone'), t('getStarted.businessDone')].map((label) => (
+          <View key={label} style={styles.doneChip}>
+            <View style={[styles.markerSmall, styles.markerDone]}>
+              <Check size={10} color="#ffffff" />
+            </View>
+            <Text style={[styles.doneChipText, { color: muted }]}>{label}</Text>
+          </View>
+        ))}
       </View>
       {steps.map((step, i) => {
         const isNext = i === nextIndex;
@@ -133,7 +216,7 @@ export function GetStartedCard({ businessId, progress, receiptDone, onAddProduct
             accessibilityState={{ checked: step.done }}
           >
             <View style={[styles.marker, step.done ? styles.markerDone : { borderColor: isNext ? '#2563eb' : muted }]}>
-              {step.done ? <Check size={14} color="#ffffff" /> : <Text style={[styles.markerText, { color: isNext ? '#2563eb' : muted }]}>{i + 1}</Text>}
+              {step.done ? <Check size={14} color="#ffffff" /> : <Text style={[styles.markerText, { color: isNext ? '#2563eb' : muted }]}>{i + 3}</Text>}
             </View>
             <View style={{ flex: 1 }}>
               <Text style={[styles.stepTitle, { color: step.done ? muted : text }, step.done && styles.stepTitleDone]}>{step.title}</Text>
@@ -160,4 +243,14 @@ const styles = StyleSheet.create({
   stepTitle: { fontSize: 15, fontWeight: '600' },
   stepTitleDone: { textDecorationLine: 'line-through' },
   stepHint: { fontSize: 12.5, marginTop: 2, lineHeight: 17 },
+  track: { height: 8, borderRadius: 4, overflow: 'hidden', marginBottom: 10 },
+  trackFill: { height: '100%', borderRadius: 4, backgroundColor: '#059669' },
+  doneRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 14, marginBottom: 2 },
+  doneChip: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  markerSmall: { width: 16, height: 16, borderRadius: 8, borderWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  doneChipText: { fontSize: 13, textDecorationLine: 'line-through' },
+  winRow: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 12 },
+  winIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  winButton: { marginTop: 4, backgroundColor: '#059669', borderRadius: 10, paddingVertical: 12, alignItems: 'center' },
+  winButtonText: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
 });

@@ -18,6 +18,8 @@ export interface AuthContextType {
   initialDataLoaded: boolean;
   signIn: (email: string, password: string) => Promise<{ error: any }>;
   signUp: (email: string, password: string, fullName: string) => Promise<{ error: any }>;
+  /** Apple or Google. Records the terms (the buttons say continuing means agreeing) and the name the provider shared. */
+  signInWithProvider: (provider: 'apple' | 'google') => Promise<{ status: 'success' | 'cancelled' | 'error'; message?: string }>;
   signOut: () => Promise<void>;
   updateUserProfile: (updates: Partial<UserProfile>) => Promise<{ error: any }>;
   updateBusiness: (businessId: string, updates: Partial<Business>) => Promise<{ error: any }>;

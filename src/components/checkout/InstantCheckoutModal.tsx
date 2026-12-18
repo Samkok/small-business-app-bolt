@@ -42,6 +42,8 @@ import { PaymentStatusSelector } from '@/src/components/sales/PaymentStatusSelec
 import { UpgradePrompt } from '../subscription/UpgradePrompt';
 import BarcodeScanner from '../inventory/BarcodeScanner';
 import { PostSaleActionModal } from '../sales/PostSaleActionModal';
+import { isFirstSale } from '@/src/services/firstSale';
+import { haptic } from '@/src/lib/haptics';
 import { useCurrency } from '@/src/hooks/useCurrency';
 import { unitService, ProductUnit, Unit } from '@/src/services/units';
 import { saleEvents } from '@/src/lib/saleEvents';
@@ -124,6 +126,7 @@ export function InstantCheckoutModal() {
     saleId: string;
     amount: number;
     customerName: string;
+    firstSale: boolean;
   } | null>(null);
 
   useEffect(() => {
@@ -454,6 +457,8 @@ export function InstantCheckoutModal() {
       return;
     }
 
+    // Felt at once, before the server answers
+    haptic.press();
     setCompleting(true);
     try {
       await refreshSalesCount();
@@ -499,10 +504,12 @@ export function InstantCheckoutModal() {
           ? session.customer_name || 'Customer'
           : 'Guest Customer';
 
+        const firstSale = await isFirstSale(currentBusiness.id);
         setCompletedSaleInfo({
           saleId: result.saleId || '',
           amount: summary.finalTotal,
           customerName,
+          firstSale,
         });
         setShowPostSaleModal(true);
       } else {
@@ -1275,6 +1282,7 @@ export function InstantCheckoutModal() {
           onViewSale={handleViewSaleFromPost}
           onNewSale={handleNewSaleFromPost}
           onReceipt={completedSaleInfo.saleId ? handleReceiptFromPost : undefined}
+          firstSale={completedSaleInfo.firstSale}
         />
       )}
 

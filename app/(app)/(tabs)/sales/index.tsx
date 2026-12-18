@@ -25,7 +25,7 @@ import { Card } from '@/src/components/ui/Card';
 import { Button } from '@/src/components/ui/Button';
 import { LoadingSpinner } from '@/src/components/ui/LoadingSpinner';
 import { TabButton } from '@/src/components/ui/TabButton';
-import { SkeletonSaleCard, SkeletonList, SkeletonButtonGroup, SkeletonSubscriptionBanner } from '@/src/components/ui/SkeletonLoader';
+import { SkeletonSaleCard, SkeletonList, SkeletonSubscriptionBanner } from '@/src/components/ui/SkeletonLoader';
 import { SaleCard } from '@/src/components/sales/SaleCard';
 import VoidSaleModal from '@/src/components/sales/VoidSaleModal';
 import { ActiveCartCard } from '@/src/components/sales/ActiveCartCard';
@@ -118,7 +118,8 @@ export default function SalesScreen() {
   const { isDark } = useTheme();
   const { currentBusiness, userProfile, userBusinesses } = useAuth();
   const { carts, loading: cartsLoading, deleteCart, refreshCarts } = useCart();
-  const { openModal: openInstantCheckoutModal } = useInstantCheckout();
+  const { openModal: openInstantCheckoutModal, getItemCount: getInstantItemCount } = useInstantCheckout();
+  const instantItemCount = getInstantItemCount();
   const { formatPrice, currencies, defaultCurrency, convertAmount } = useCurrencyContext();
   const [selectedCurrencyId, setSelectedCurrencyId] = useState<string | null>(null);
   const activeCurrencyId = selectedCurrencyId || defaultCurrency?.id || null;
@@ -128,6 +129,7 @@ export default function SalesScreen() {
     return convertAmount(amount, defaultCurrency.id, activeCurrencyId);
   }, [activeCurrencyId, defaultCurrency?.id, convertAmount]);
   const { salesCountData, canAccessFeature, businessDisableReason, showPaywall, hidePaywall, isPaywallVisible, isSubscribed, isLoading: subscriptionLoading, hasError: subscriptionError, retryInitialization } = useSubscription();
+  const newSaleLocked = salesCountData.isAtLimit || !canAccessFeature;
   const { isConnected, wasOffline } = useNetwork();
   const debouncedSearchQuery = useDebounce(searchQuery, 300);
 
@@ -1270,15 +1272,6 @@ export default function SalesScreen() {
           <Text style={[styles.title, { color: isDark ? '#f9fafb' : '#111827' }]}>
             {t('sales.title')}
           </Text>
-          <View style={styles.headerActions}>
-            <TouchableOpacity
-              style={[styles.actionButton, { backgroundColor: '#2563eb' }]}
-              onPress={handleNewSale}
-            >
-              <Zap size={18} color="#ffffff" />
-              <Text style={styles.headerActionText}>{t('sales.newSale')}</Text>
-            </TouchableOpacity>
-          </View>
         </View>
 
         <View style={styles.tabs}>
@@ -1299,6 +1292,10 @@ export default function SalesScreen() {
         </View>
 
         <SkeletonList itemComponent={SkeletonSaleCard} itemCount={5} style={styles.content} />
+        <TouchableOpacity style={styles.fab} onPress={handleNewSale} accessibilityRole="button">
+          <Zap size={20} color="#ffffff" />
+          <Text style={styles.fabText}>{t('sales.newSale')}</Text>
+        </TouchableOpacity>
       </View>
     );
   }
@@ -1345,9 +1342,7 @@ export default function SalesScreen() {
           {t('sales.title')}
         </Text>
         <View style={styles.headerActions}>
-          {subscriptionLoading ? (
-            <SkeletonButtonGroup />
-          ) : subscriptionError ? (
+          {subscriptionLoading ? null : subscriptionError ? (
             <TouchableOpacity
               style={[
                 styles.reloadButton,
@@ -1358,24 +1353,7 @@ export default function SalesScreen() {
               <RefreshCw size={20} color="#ffffff" />
               <Text style={styles.reloadButtonText}>{t('common.reload')}</Text>
             </TouchableOpacity>
-          ) : (
-            <>
-              <TouchableOpacity
-                style={[
-                  styles.actionButton,
-                  {
-                    backgroundColor: salesCountData.isAtLimit || !canAccessFeature ? '#9ca3af' : '#2563eb',
-                    opacity: salesCountData.isAtLimit || !canAccessFeature ? 0.5 : 1
-                  }
-                ]}
-                onPress={salesCountData.isAtLimit || !canAccessFeature ? (businessDisableReason === 'owner_disabled' ? undefined : () => setShowUpgradePrompt(true)) : handleNewSale}
-                disabled={salesCountData.isAtLimit || !canAccessFeature && businessDisableReason === 'owner_disabled'}
-              >
-                <Zap size={18} color="#ffffff" />
-                <Text style={styles.headerActionText}>{t('sales.newSale')}</Text>
-              </TouchableOpacity>
-            </>
-          )}
+          ) : null}
         </View>
       </View>
 
@@ -1639,7 +1617,7 @@ export default function SalesScreen() {
               onEndReached={handleLoadMore}
               onEndReachedThreshold={0.1}
               ListEmptyComponent={renderEmptyComponent}
-              contentContainerStyle={filteredSales.length === 0 ? styles.emptyContainer : undefined}
+              contentContainerStyle={filteredSales.length === 0 ? styles.emptyContainer : styles.salesListContent}
               ListFooterComponent={() => {
                 if (loadingMore) {
                   return (
@@ -1697,6 +1675,20 @@ export default function SalesScreen() {
           }}
           loading={voidingInProgress}
         />
+      )}
+
+      {/* The screen's main action, at the bottom where the thumb is. Hidden while a quick sale
+          is open: its checkout bar is the one thing to do then. */}
+      {!subscriptionLoading && !subscriptionError && instantItemCount === 0 && (
+        <TouchableOpacity
+          style={[styles.fab, newSaleLocked && styles.fabLocked]}
+          onPress={newSaleLocked ? (businessDisableReason === 'owner_disabled' ? undefined : () => setShowUpgradePrompt(true)) : handleNewSale}
+          disabled={newSaleLocked && businessDisableReason === 'owner_disabled'}
+          accessibilityRole="button"
+        >
+          <Zap size={20} color="#ffffff" />
+          <Text style={styles.fabText}>{t('sales.newSale')}</Text>
+        </TouchableOpacity>
       )}
 
       {/* Instant Checkout Widget */}
@@ -1796,8 +1788,31 @@ const styles = StyleSheet.create({
   },
   cartsGrid: {
     gap: 12,
-    paddingBottom: 20,
+    // Room for the New sale button
+    paddingBottom: 96,
   },
+  salesListContent: {
+    paddingBottom: 96,
+  },
+  fab: {
+    position: 'absolute',
+    bottom: 20,
+    right: 20,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#2563eb',
+    height: 52,
+    paddingHorizontal: 18,
+    borderRadius: 26,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 8,
+  },
+  fabLocked: { backgroundColor: '#9ca3af' },
+  fabText: { color: '#ffffff', fontSize: 15, fontWeight: '700' },
   dateFilterContainer: {
     marginBottom: 12,
   },

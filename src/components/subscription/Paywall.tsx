@@ -29,7 +29,7 @@ import { X, Check, Zap, Building2, Users, TrendingUp, Headphones, Crown } from '
 import { useTheme } from '@/src/context/ThemeContext';
 import { analytics } from '@/src/services/analytics';
 import { useSubscription } from '@/src/context/SubscriptionContext';
-import { Button } from '@/src/components/ui/Button';
+import { SubscribeButton } from '@/src/components/subscription/SubscribeButton';
 import { productIdMapper, type TierType, type BillingPeriod } from '@/src/utils/productIdMapper';
 
 const { height: SCREEN_HEIGHT, width: SCREEN_WIDTH } = Dimensions.get('window');
@@ -70,6 +70,8 @@ export const Paywall: React.FC<PaywallProps> = ({ visible, onClose, canClose = t
   const [purchasing, setPurchasing] = useState(false);
   const [restoring, setRestoring] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(1);
+  // No closing while the store is working, so the user sees the result
+  const closable = canClose && !purchasing && !restoring;
 
   const translateY = useSharedValue(0);
   const context = useSharedValue({ y: 0 });
@@ -139,7 +141,7 @@ export const Paywall: React.FC<PaywallProps> = ({ visible, onClose, canClose = t
   }, [visible]);
 
   const handleClose = () => {
-    if (!canClose) return;
+    if (!closable) return;
     translateY.value = withTiming(0, { duration: 250 });
     setTimeout(onClose, 250);
   };
@@ -153,7 +155,7 @@ export const Paywall: React.FC<PaywallProps> = ({ visible, onClose, canClose = t
       translateY.value = Math.min(0, Math.max(newTranslateY, MAX_TRANSLATE_Y));
     })
     .onEnd((event) => {
-      if (event.translationY > 100 && canClose) {
+      if (event.translationY > 100 && closable) {
         translateY.value = withTiming(0, { duration: 250 });
         runOnJS(handleClose)();
       } else {
@@ -421,10 +423,10 @@ export const Paywall: React.FC<PaywallProps> = ({ visible, onClose, canClose = t
       transparent
       animationType="none"
       statusBarTranslucent
-      onRequestClose={canClose ? handleClose : undefined}
+      onRequestClose={closable ? handleClose : undefined}
     >
       <View style={styles.modalContainer}>
-        <TouchableWithoutFeedback onPress={canClose ? handleClose : undefined}>
+        <TouchableWithoutFeedback onPress={closable ? handleClose : undefined}>
           <Animated.View style={[styles.backdrop, rBackdropStyle]} />
         </TouchableWithoutFeedback>
 
@@ -435,7 +437,7 @@ export const Paywall: React.FC<PaywallProps> = ({ visible, onClose, canClose = t
                 <View style={[styles.dragIndicator, isDark && styles.dragIndicatorDark]} />
               </View>
 
-              {canClose && (
+              {closable && (
                 <TouchableOpacity
                   style={[styles.closeButton, isDark && styles.closeButtonDark]}
                   onPress={handleClose}
@@ -499,15 +501,12 @@ export const Paywall: React.FC<PaywallProps> = ({ visible, onClose, canClose = t
               </View>
 
               <View style={styles.actionsContainer}>
-                <Button
-                  title={
-                    purchasing
-                      ? t('subscription.processing')
-                      : t('subscription.selectPlan')
-                  }
+                <SubscribeButton
+                  title={t('subscription.selectPlan')}
+                  busy={purchasing}
                   onPress={handlePurchase}
-                  disabled={purchasing || restoring || isLoading || !products.length}
-                  style={styles.subscribeButton}
+                  disabled={restoring || isLoading || !products.length}
+                  isDark={isDark}
                 />
 
                 <TouchableOpacity
@@ -888,9 +887,6 @@ const styles = StyleSheet.create({
     gap: 12,
     paddingHorizontal: 20,
     paddingBottom: 8,
-  },
-  subscribeButton: {
-    marginBottom: 0,
   },
   restoreButton: {
     paddingVertical: 12,

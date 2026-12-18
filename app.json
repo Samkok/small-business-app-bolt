@@ -89,7 +89,8 @@
             ]
           }
         ]
-      }
+      },
+      "usesAppleSignIn": true
     },
     "notification": {
       "icon": "./assets/images/notification-icon.png",
@@ -137,7 +138,8 @@
         {
           "userTrackingPermission": "BizManage uses this to measure how well our own ads bring in new shops. It never shares your business or customer data."
         }
-      ]
+      ],
+      "expo-apple-authentication"
     ],
     "experiments": {
       "typedRoutes": true

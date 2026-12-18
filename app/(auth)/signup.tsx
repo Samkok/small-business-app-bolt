@@ -18,6 +18,7 @@ import { useTheme } from '@/src/context/ThemeContext';
 import Input from '@/src/components/ui/Input';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
+import { SocialSignInButtons } from '@/src/components/auth/SocialSignInButtons';
 import { PasswordStrengthIndicator } from '@/src/components/ui/PasswordStrengthIndicator';
 import { FormSuccessMessage } from '@/src/components/ui/FormSuccessMessage';
 import { Square, SquareCheck as CheckSquare } from 'lucide-react-native';
@@ -31,6 +32,7 @@ export default function SignUpScreen() {
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [termsError, setTermsError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [socialBusy, setSocialBusy] = useState(false);
   const [signUpSuccess, setSignUpSuccess] = useState(false);
   const { signUp } = useAuth();
   const { isDark } = useTheme();
@@ -116,6 +118,8 @@ export default function SignUpScreen() {
           </View>
 
           <Card style={styles.card}>
+            <SocialSignInButtons disabled={loading} onBusyChange={setSocialBusy} />
+
             <FormSuccessMessage
               visible={signUpSuccess}
               message="Account created successfully! Signing you in..."
@@ -215,7 +219,7 @@ export default function SignUpScreen() {
               title={t('auth.signUp')}
               onPress={handleSignUp}
               loading={loading}
-              disabled={!agreedToTerms || loading}
+              disabled={!agreedToTerms || loading || socialBusy}
               style={styles.button}
             />
 

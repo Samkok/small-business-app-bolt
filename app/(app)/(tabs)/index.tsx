@@ -37,6 +37,7 @@ import { CurrencyDropdown } from '@/src/components/ui/CurrencyDropdown';
 import { OnlineMenuButton } from '@/src/components/menu/OnlineMenuButton';
 import { SheetModal } from '@/src/components/ui/SheetModal';
 import { GetStartedCard, useGetStartedProgress } from '@/src/components/dashboard/GetStartedCard';
+import { ProfileButton } from '@/src/components/navigation/ProfileButton';
 
 interface DashboardStats {
   todayRevenue: number;
@@ -437,6 +438,7 @@ export default function DashboardScreen() {
               </View>
             )}
           </TouchableOpacity>
+          <ProfileButton />
           <View style={styles.dateAndCurrency}>
             <MonthPicker
               selectedMonth={selectedMonth}

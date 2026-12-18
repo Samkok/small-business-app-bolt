@@ -33,7 +33,7 @@ import {
   Crown,
   KeyRound,
   Coins,
-  Gift, QrCode } from 'lucide-react-native';
+  Gift, QrCode, ChevronLeft } from 'lucide-react-native';
 import { useRouter } from 'expo-router';
 import { useNotifications } from '@/src/context/NotificationContext';
 import { UnauthorizedDeleteModal } from '@/src/components/business/UnauthorizedDeleteModal';
@@ -41,6 +41,7 @@ import { DeleteBusinessModal } from '@/src/components/business/DeleteBusinessMod
 import { DeleteAccountModal } from '@/src/components/account/DeleteAccountModal';
 import { useBusinessDeletion } from '@/src/hooks/useBusinessDeletion';
 import { useAccountDeletion } from '@/src/hooks/useAccountDeletion';
+import type { DeleteAccountOptions } from '@/src/services/account';
 import { businessService } from '@/src/services/business';
 import { accountService, AccountDeletePreview } from '@/src/services/account';
 
@@ -167,14 +168,10 @@ export default function SettingsScreen() {
     }
   };
 
-  const handleDeleteAccountComplete = async () => {
-    try {
-      await deleteAccount();
-      setShowDeleteAccountModal(false);
-    } catch (error: any) {
-      console.error('Error in delete account complete:', error);
-      Alert.alert(t('common.error'), error.message || t('deleteAccount.errorMessage'));
-    }
+  // The modal shows progress and any error itself; it closes when the account is gone
+  const handleDeleteAccountComplete = async (options: DeleteAccountOptions) => {
+    await deleteAccount(options);
+    setShowDeleteAccountModal(false);
   };
 
   return (
@@ -182,6 +179,16 @@ export default function SettingsScreen() {
       style={[styles.container, { backgroundColor: isDark ? '#111827' : '#f9fafb' }]}
       contentContainerStyle={styles.content}
     >
+      {/* Settings is not in the tab bar: this takes the user back to the Dashboard */}
+      <TouchableOpacity
+        style={styles.backRow}
+        onPress={() => router.navigate('/(app)/(tabs)' as any)}
+        hitSlop={8}
+        accessibilityRole="button"
+      >
+        <ChevronLeft size={22} color="#2563eb" />
+        <Text style={styles.backText}>{t('navigation.dashboard')}</Text>
+      </TouchableOpacity>
       <Text style={[styles.title, { color: isDark ? '#f9fafb' : '#111827' }]}>
         {t('settings.title')}
       </Text>
@@ -459,6 +466,18 @@ const styles = StyleSheet.create({
   content: {
     padding: 16,
     paddingTop: 60,
+  },
+  backRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    marginLeft: -6,
+    marginBottom: 8,
+  },
+  backText: {
+    color: '#2563eb',
+    fontSize: 16,
+    fontWeight: '500',
   },
   title: {
     fontSize: 24,

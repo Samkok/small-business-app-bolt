@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useRef, useEffect } from 'react';
+import { haptic } from '@/src/lib/haptics';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from './AuthContext';
 import { customerService } from '@/src/services/customers';
@@ -231,6 +232,8 @@ export function InstantCheckoutProvider({ children }: { children: React.ReactNod
   }, []);
 
   const addProduct = useCallback((product: Product, quantity: number = 1, unitOverride?: { unit_id?: string | null; unit_label?: string; price?: number; conversion_factor?: number }) => {
+    // Every add (Sell pill, scan, picker) is felt at once
+    haptic.tap();
     const unitPrice = unitOverride?.price ?? product.price;
     const unitId = unitOverride?.unit_id ?? null;
     setSession((prev) => {

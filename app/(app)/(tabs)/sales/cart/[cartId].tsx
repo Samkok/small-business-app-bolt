@@ -35,6 +35,8 @@ import { useNetwork } from '@/src/context/NetworkContext';
 import SingleDatePicker from '@/src/components/ui/SingleDatePicker';
 import { UpgradePrompt } from '@/src/components/subscription/UpgradePrompt';
 import { PostSaleActionModal } from '@/src/components/sales/PostSaleActionModal';
+import { isFirstSale } from '@/src/services/firstSale';
+import { haptic } from '@/src/lib/haptics';
 import { ReceiptInput } from '@/src/utils/receipt';
 import { receiptDraftStore } from '@/src/utils/receiptDraft';
 import { PaymentStatusSelector } from '@/src/components/sales/PaymentStatusSelector';
@@ -371,7 +373,7 @@ export default function CartScreen() {
   const [saleDate, setSaleDate] = useState(new Date());
   const [showDatePicker, setShowDatePicker] = useState(false);
   const [showUpgradePrompt, setShowUpgradePrompt] = useState(false);
-  const [completedSale, setCompletedSale] = useState<{ saleId: string; offline: boolean; amount: number; customerName: string } | null>(null);
+  const [completedSale, setCompletedSale] = useState<{ saleId: string; offline: boolean; amount: number; customerName: string; firstSale: boolean } | null>(null);
 
   // The PAID / COD choice and the payment method are remembered on the cart as soon as they
   // are picked, so leaving and coming back (or another phone) shows the same choice. A cart
@@ -906,6 +908,8 @@ export default function CartScreen() {
       return;
     }
 
+    // Felt at once, before the server answers
+    haptic.press();
     setProcessing(true);
     try {
       // Quantities, discounts, delivery and notes edited here are saved first, so the sale
@@ -982,11 +986,13 @@ export default function CartScreen() {
         void refreshSalesCount();
         const isOfflineSale = !!(result as any).offline;
         if (isOfflineSale) receiptDraftStore.set(receiptDraft);
+        const firstSale = !isOfflineSale && (await isFirstSale(currentBusiness.id));
         setCompletedSale({
           saleId: (result as any).saleId || '',
           offline: isOfflineSale,
           amount: summaryNow.finalTotal,
           customerName: customerNameNow,
+          firstSale,
         });
       } else if (result.error?.includes('free limit') || result.error?.includes('upgrade')) {
         setShowUpgradePrompt(true);
@@ -1035,6 +1041,7 @@ export default function CartScreen() {
       saleAmount={completedSale.amount}
       customerName={completedSale.customerName}
       offline={completedSale.offline}
+      firstSale={completedSale.firstSale}
       onDismiss={() => leaveTo()}
       onNewSale={() => leaveTo()}
       onViewSale={() => leaveTo(completedSale.saleId ? `/(app)/(tabs)/sales/details/${completedSale.saleId}` : undefined)}
