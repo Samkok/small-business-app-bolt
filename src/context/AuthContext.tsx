@@ -29,6 +29,7 @@ import { dataCleanupRegistry } from '../utils/dataCleanupRegistry';
 import { isNetworkError } from '../lib/network';
 import { dataCache } from '../lib/dataCache';
 import { referralService } from '../services/referralService';
+import { signInWithApple, signInWithGoogle, OAUTH_CALLBACK_PATH } from '../services/socialAuth';
 
 import { AuthContextType, Business, UserProfile } from './authTypes';
 import {
@@ -72,6 +73,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const lastSecurityCheckTimeRef = useRef(0);
   const isFirstLaunchRef = useRef(true);
   const isLoadingAuthDataRef = useRef(false);
+  // Profile fields written just after an Apple/Google sign-in. A profile read that started
+  // before the write finished would otherwise bring back the old values (and the terms prompt).
+  const pendingProfilePatchRef = useRef<{ userId: string; patch: Record<string, any> } | null>(null);
 
   const router = useRouter();
   const segments = useSegments();
@@ -241,7 +245,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         if (data) {
-          if (mounted.current) setUserProfile(data);
+          if (mounted.current) {
+            const pending = pendingProfilePatchRef.current;
+            setUserProfile(pending && pending.userId === userId ? ({ ...data, ...pending.patch } as any) : data);
+          }
 
           const result = await fetchUserBusinesses(userId);
           if (!result) throw new Error('Failed to fetch businesses');
@@ -497,6 +504,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // signed in, and only when the resulting session belongs to the address that asked.
       // Tokens arriving in a URL (#access_token=...) are never accepted: any app or page could
       // open such a link and swap the signed-in account for one of its choosing.
+      // Apple/Google sign-in returns here; signInWithGoogle exchanges that code itself
+      if (url.includes(`/${OAUTH_CALLBACK_PATH}`) || url.includes(`://${OAUTH_CALLBACK_PATH}`)) return;
+
       let code: string | null = null;
       try {
         code = new URL(url).searchParams.get('code');
@@ -633,6 +643,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (isNetworkError(err)) return { error: { message: 'Network request failed. Please check your connection.', isNetworkError: true } };
       return { error: err };
     }
+  }, []);
+
+  const signInWithProvider = useCallback(async (provider: 'apple' | 'google') => {
+    const result = provider === 'apple' ? await signInWithApple() : await signInWithGoogle();
+    if (result.status !== 'success') {
+      return result.status === 'error' ? { status: 'error' as const, message: result.message } : { status: 'cancelled' as const };
+    }
+    // The button text says continuing means agreeing to the terms; record it like the
+    // sign-up form does. Keep a name the user already has; Apple only shares it once.
+    const patch: Record<string, any> = {
+      terms_accepted_version: TERMS_VERSION,
+      terms_accepted_at: new Date().toISOString(),
+    };
+    try {
+      const { data: existing } = await supabase
+        .from('user_profiles')
+        .select('full_name, email')
+        .eq('user_id', result.userId)
+        .maybeSingle();
+      const currentName = (existing as any)?.full_name as string | undefined;
+      const emailPrefix = ((existing as any)?.email || '').split('@')[0];
+      if (result.fullName && (!currentName || currentName === emailPrefix || currentName === 'User')) {
+        patch.full_name = result.fullName;
+        supabase.auth.updateUser({ data: { full_name: result.fullName } }).catch(() => {});
+      }
+      pendingProfilePatchRef.current = { userId: result.userId, patch };
+      await supabase.from('user_profiles').update(patch as any).eq('user_id', result.userId);
+      if (mounted.current) {
+        setUserProfile(prev => (prev && prev.user_id === result.userId ? ({ ...prev, ...patch } as any) : prev));
+      }
+    } catch (error) {
+      // Not fatal: the terms prompt asks again if this did not save
+      console.error('[Auth] could not record social sign-in profile:', error);
+    }
+    if (result.isNew) analytics.track(analytics.events.signUpCompleted);
+    return { status: 'success' as const };
   }, []);
 
   const signOut = useCallback(async () => {
@@ -855,6 +901,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       initialDataLoaded,
       signIn,
       signUp,
+      signInWithProvider,
       signOut,
       updateUserProfile,
       updateBusiness,
@@ -883,6 +930,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       dataLoadingState,
       signIn,
       signUp,
+      signInWithProvider,
       signOut,
       updateUserProfile,
       updateBusiness,

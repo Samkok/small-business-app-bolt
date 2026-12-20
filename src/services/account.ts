@@ -17,6 +17,21 @@ export interface AccountDeletePreview {
   totalTeamMembersCount: number;
 }
 
+export type DeleteStage = 'businesses' | 'memberships' | 'profile' | 'account' | 'signout';
+
+export interface DeleteProgress {
+  stage: DeleteStage;
+  /** For 'businesses': how many are deleted so far, out of total */
+  done: number;
+  total: number;
+}
+
+export interface DeleteAccountOptions {
+  onProgress?: (progress: DeleteProgress) => void;
+  /** Fresh code from Sign in with Apple, for accounts that use it */
+  appleAuthorizationCode?: string;
+}
+
 export const accountService = {
   async getOwnedBusinesses(userId: string): Promise<OwnedBusiness[]> {
     try {
@@ -86,7 +101,10 @@ export const accountService = {
     }
   },
 
-  async deleteAccount(userId: string): Promise<void> {
+  async deleteAccount(userId: string, options: DeleteAccountOptions = {}): Promise<void> {
+    const report = (stage: DeleteStage, done = 0, total = 0) => {
+      try { options.onProgress?.({ stage, done, total }); } catch {}
+    };
     try {
       console.log('[accountService.deleteAccount] Starting account deletion for user:', userId);
 
@@ -94,13 +112,15 @@ export const accountService = {
       const ownedBusinesses = await this.getOwnedBusinesses(userId);
       console.log(`[accountService.deleteAccount] Found ${ownedBusinesses.length} owned businesses to delete`);
 
-      for (const business of ownedBusinesses) {
+      report('businesses', 0, ownedBusinesses.length);
+      for (const [index, business] of ownedBusinesses.entries()) {
         console.log(`[accountService.deleteAccount] Deleting business: ${business.id} (${business.business_name})`);
         try {
           // Use the secure businessService.deleteBusiness which calls the Edge Function
           // This ensures proper authorization and audit logging
           await businessService.deleteBusiness(business.id, userId);
           console.log(`[accountService.deleteAccount] Successfully deleted business: ${business.id}`);
+          report('businesses', index + 1, ownedBusinesses.length);
         } catch (businessError) {
           console.error(`[accountService.deleteAccount] Failed to delete business ${business.id}:`, businessError);
           throw new Error(`Failed to delete business "${business.business_name}": ${businessError instanceof Error ? businessError.message : String(businessError)}`);
@@ -110,6 +130,7 @@ export const accountService = {
       // Step 2: Delete user's business role memberships
       // Note: Owned business roles are already deleted by CASCADE when business was deleted
       // This removes roles where user is a member (not owner) of other businesses
+      report('memberships');
       console.log('[accountService.deleteAccount] Deleting user business role memberships');
       const { error: rolesError } = await supabase
         .from('user_business_roles')
@@ -122,6 +143,7 @@ export const accountService = {
       }
 
       // Step 3: Delete user profile
+      report('profile');
       console.log('[accountService.deleteAccount] Deleting user profile');
       const { error: profileError } = await supabase
         .from('user_profiles')
@@ -134,6 +156,7 @@ export const accountService = {
       }
 
       // Step 4: Delete auth user using Edge Function
+      report('account');
       console.log('[accountService.deleteAccount] Deleting auth user via Edge Function');
       const { data: { session } } = await supabase.auth.getSession();
       if (!session) {
@@ -148,11 +171,12 @@ export const accountService = {
           'Authorization': `Bearer ${session.access_token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ userId }),
+        // An Apple authorization code lets the server revoke the app's Apple tokens too
+        body: JSON.stringify({ userId, appleAuthorizationCode: options.appleAuthorizationCode }),
       });
 
       if (!response.ok) {
-        const errorData = await response.json();
+        const errorData = await response.json().catch(() => ({}));
         console.error('[accountService.deleteAccount] Failed to delete auth user:', errorData);
         throw new Error(`Failed to delete auth user: ${errorData.error || 'Unknown error'}`);
       }

@@ -45,4 +45,6 @@ export const supabase = createClient<Database>(supabaseUrl, supabaseAnonKey, {
   },
 });
 
-export { supabaseUrl };
+// Raw fetch calls (outside the client) must use these, not process.env: in release bundles a
+// direct process.env read elsewhere can come out empty.
+export { supabaseUrl, supabaseAnonKey };

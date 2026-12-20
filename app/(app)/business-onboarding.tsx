@@ -25,6 +25,7 @@ import { FormSuccessMessage } from '@/src/components/ui/FormSuccessMessage';
 import { storageService } from '@/src/services/storage';
 import { Building2, Briefcase, LogOut, UserPlus } from 'lucide-react-native';
 import { useSubscription } from '@/src/context/SubscriptionContext';
+import { ChangeLaterNote } from '@/src/components/business/ChangeLaterNote';
 import { businessNameSchema } from '@/src/lib/validation';
 import { FieldStatus } from '@/src/hooks/useFormValidation';
 import { supabase } from '@/src/config/supabase';
@@ -309,6 +310,7 @@ export default function BusinessOnboardingScreen() {
                 hint={t('onboarding.nameHint')}
                 successMessage={t('onboarding.nameGood')}
               />
+              <ChangeLaterNote />
 
               <ImageUpload
                 value={businessImageUrl}

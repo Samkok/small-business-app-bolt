@@ -24,7 +24,6 @@ import CustomerForm from '@/src/components/customers/CustomerForm';
 import SalesForm from '@/src/components/sales/SalesForm';
 import { DollarSign, TrendingUp, TrendingDown, Package, TriangleAlert as AlertTriangle, Users, ShoppingCart, Plus, Receipt, Calculator, ChartBar as BarChart, Bell, Share2 } from 'lucide-react-native';
 import { reportsService } from '@/src/services/reports';
-import MonthPicker from '@/src/components/ui/MonthPicker';
 import NotificationModal from '@/src/components/notifications/NotificationModal';
 import { useNotifications } from '@/src/context/NotificationContext';
 import { showNetworkAwareError } from '@/src/utils/offlineAlert';
@@ -33,10 +32,11 @@ import { dataCache } from '@/src/lib/dataCache';
 import { ProfitCard, ProfitCardData } from '@/src/components/sharing/ProfitCard';
 import { format } from 'date-fns';
 import { useCurrencyContext } from '@/src/context/CurrencyContext';
-import { CurrencyDropdown } from '@/src/components/ui/CurrencyDropdown';
+import { PeriodBar } from '@/src/components/dashboard/PeriodBar';
 import { OnlineMenuButton } from '@/src/components/menu/OnlineMenuButton';
 import { SheetModal } from '@/src/components/ui/SheetModal';
 import { GetStartedCard, useGetStartedProgress } from '@/src/components/dashboard/GetStartedCard';
+import { ProfileButton } from '@/src/components/navigation/ProfileButton';
 
 interface DashboardStats {
   todayRevenue: number;
@@ -437,20 +437,7 @@ export default function DashboardScreen() {
               </View>
             )}
           </TouchableOpacity>
-          <View style={styles.dateAndCurrency}>
-            <MonthPicker
-              selectedMonth={selectedMonth}
-              onMonthChange={setSelectedMonth}
-              maxDate={new Date()}
-            />
-            {currencies.length > 1 && (
-              <CurrencyDropdown
-                currencies={currencies}
-                selectedCurrencyId={activeCurrencyId}
-                onSelect={setSelectedCurrencyId}
-              />
-            )}
-          </View>
+          <ProfileButton />
         </View>
       </View>
 
@@ -466,6 +453,14 @@ export default function DashboardScreen() {
       )}
 
       <OnlineMenuButton />
+
+      <PeriodBar
+        selectedMonth={selectedMonth}
+        onMonthChange={setSelectedMonth}
+        currencies={currencies}
+        selectedCurrencyId={activeCurrencyId}
+        onCurrencyChange={setSelectedCurrencyId}
+      />
 
       {loading ? (
         <DashboardStatsSkeleton />
@@ -691,9 +686,6 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: 12,
     paddingTop: 4,
-  },
-  dateAndCurrency: {
-    gap: 6,
   },
   notificationButton: {
     position: 'relative',

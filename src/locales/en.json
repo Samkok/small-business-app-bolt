@@ -58,7 +58,23 @@
     "emailAlreadyExists": "Email Already Exists",
     "agreeToTermsPrefix": "By checking this box, you've agreed to our",
     "termsAndConditions": "Terms and Conditions",
-    "mustAgreeToTerms": "You must agree to the terms and conditions"
+    "mustAgreeToTerms": "You must agree to the terms and conditions",
+    "social": {
+      "continueGoogle": "Continue with Google",
+      "signingInGoogle": "Signing in with Google…",
+      "signingInApple": "Signing in with Apple…",
+      "appleFailedTitle": "Apple sign-in did not finish",
+      "googleFailedTitle": "Google sign-in did not finish",
+      "failedMessage": "Please try again, or use your email instead.",
+      "termsPrefix": "By continuing with Apple or Google, you agree to our",
+      "terms": "Terms",
+      "termsAnd": "and",
+      "privacy": "Privacy Policy",
+      "termsSuffix": ".",
+      "orEmail": "or use your email",
+      "termsPrefixApple": "By continuing with Apple, you agree to our",
+      "termsPrefixGoogle": "By continuing with Google, you agree to our"
+    }
   },
   "navigation": {
     "dashboard": "Dashboard",
@@ -93,7 +109,13 @@
     "topCustomersMonth": "Top Customers This Month",
     "sold": "sold",
     "orders": "orders",
-    "welcome": "Welcome"
+    "welcome": "Welcome",
+    "period": {
+      "thisMonth": "Figures below are for this month",
+      "pastMonth": "Showing a past month. Tap to change",
+      "change": "Change month",
+      "backToThisMonth": "This month"
+    }
   },
   "inventory": {
     "title": "Inventory",
@@ -494,7 +516,21 @@
     "finalizingDeletion": "Finalizing account deletion...",
     "successMessage": "Your account has been successfully deleted",
     "errorMessage": "Failed to delete account. Please try again.",
-    "signingOut": "Signing out..."
+    "signingOut": "Signing out...",
+    "typeWord": "To confirm, type {{word}} below:",
+    "typeThis": "Type this",
+    "wordMismatch": "Please type {{word}} exactly.",
+    "appleConfirmNote": "Apple will ask you to confirm once more, so your Apple sign-in is removed from BizManage too.",
+    "keepOpen": "This can take a little while. Please keep the app open.",
+    "progress": {
+      "businesses": "Deleting your business",
+      "businesses_plural": "Deleting your {{count}} businesses",
+      "businessesNone": "Checking your businesses",
+      "memberships": "Leaving businesses you were added to",
+      "profile": "Deleting your profile",
+      "account": "Deleting your sign-in",
+      "signout": "Signing you out"
+    }
   },
   "app": {
     "name": "BizManage",
@@ -591,7 +627,8 @@
     "switchBusiness": "Switch Business",
     "businessDetails": "Business Details",
     "businessName": "Business Name",
-    "businessImage": "Business Image"
+    "businessImage": "Business Image",
+    "changeLaterNote": "Not sure yet? You can change the name any time in Settings › Business Settings."
   },
   "team": {
     "members": "Team Members",
@@ -806,6 +843,12 @@
       "unavailable": "Not Available",
       "webMessage": "Subscription management is not available on web. Please use the mobile app.",
       "errorMessage": "An error occurred while opening subscription management. Please try again."
+    },
+    "progress": {
+      "opening": "Opening the App Store…",
+      "confirming": "Confirming your payment…",
+      "activating": "Activating your plan…",
+      "keepOpen": "This can take a few seconds. Please keep the app open."
     }
   },
   "network": {
@@ -1030,7 +1073,12 @@
     "saleTitle": "Record your first sale",
     "saleHint": "Your totals and profit start from here",
     "receiptTitle": "Set up your receipt",
-    "receiptHint": "Add your phone and payment QR so customers know how to pay"
+    "receiptHint": "Add your phone and payment QR so customers know how to pay",
+    "accountDone": "Create your account",
+    "businessDone": "Create your business",
+    "allSetTitle": "You're all set!",
+    "allSetMessage": "Products, sales and receipts are ready. Your totals and profit now build up on their own.",
+    "allSetDone": "Great"
   },
   "postSalePrompt": {
     "title": "Get notified?",
@@ -1308,5 +1356,18 @@
     "hideSizes": "Hide pack sizes",
     "archived": "Archived",
     "archivedOn": "Archived {{date}}"
+  },
+  "postSale": {
+    "completed": "Sale completed!",
+    "savedOffline": "Sale saved offline",
+    "firstTitle": "Your first sale!",
+    "firstMessage": "It is recorded. Your sales, totals and profit start counting from here.",
+    "amount": "Amount:",
+    "customer": "Customer:",
+    "newSale": "Create new sale",
+    "receipt": "Receipt",
+    "provisionalReceipt": "Provisional receipt",
+    "viewDetails": "View sale details",
+    "dismiss": "Dismiss"
   }
 }

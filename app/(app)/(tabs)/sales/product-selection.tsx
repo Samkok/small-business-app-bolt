@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { haptic } from '@/src/lib/haptics';
 import {
   View,
   Text,
@@ -220,10 +221,12 @@ export default function ProductSelectionScreen() {
     const maxUnits = Math.floor(product.current_stock / conversionFactor);
 
     if (newQuantity > maxUnits) {
+      haptic.warning();
       Alert.alert('Stock Limit', `Only ${maxUnits} ${selectedUnit?.name || 'items'} available in stock.`);
       return;
     }
 
+    if (newQuantity !== currentQuantity) haptic.tap();
     setSelectedProducts(prev => ({
       ...prev,
       [productId]: newQuantity

@@ -12,7 +12,7 @@ import { analytics } from '@/src/services/analytics';
  */
 const ASKED_KEY = 'postSalePrompts.asked.v1';
 // Let the sale's success sheet appear first
-const DELAY_MS = 1500;
+const DELAY_MS = 2500;
 
 type Listener = () => void;
 const grantedListeners = new Set<Listener>();
@@ -26,6 +26,20 @@ export const pushPermissionEvents = {
 };
 
 let running = false;
+
+// While the sale's success screen is open the questions wait, so they never cover that moment
+let successSheetOpen = false;
+export const successSheet = {
+  setOpen(open: boolean) { successSheetOpen = open; },
+};
+async function waitForSuccessSheet(maxMs = 120000) {
+  const start = Date.now();
+  while (successSheetOpen && Date.now() - start < maxMs) {
+    await new Promise((r) => setTimeout(r, 400));
+  }
+  // A moment after it closes, so the next screen has appeared
+  await new Promise((r) => setTimeout(r, 600));
+}
 
 function askNotifications(): Promise<void> {
   return new Promise((resolve) => {
@@ -61,6 +75,7 @@ export function afterSaleRecorded(): void {
       if ((await AsyncStorage.getItem(ASKED_KEY)) === '1') return;
       await AsyncStorage.setItem(ASKED_KEY, '1');
       await new Promise((r) => setTimeout(r, DELAY_MS));
+      await waitForSuccessSheet();
       if ((await pushNotificationService.getPermissionStatus()) === 'undetermined') {
         await askNotifications();
       }

@@ -1,4 +1,4 @@
-import { supabase, supabaseUrl } from '@/src/config/supabase';
+import { supabase, supabaseUrl, supabaseAnonKey } from '@/src/config/supabase';
 import { Platform, Share } from 'react-native';
 import * as Device from 'expo-device';
 import * as SecureStore from 'expo-secure-store';
@@ -182,7 +182,7 @@ export const referralService = {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          'apikey': process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY!,
+          'apikey': supabaseAnonKey,
         },
         body: JSON.stringify({
           code: code.toUpperCase(),

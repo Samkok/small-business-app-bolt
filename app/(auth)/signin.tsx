@@ -17,6 +17,7 @@ import { useTheme } from '@/src/context/ThemeContext';
 import Input from '@/src/components/ui/Input';
 import { Button } from '@/src/components/ui/Button';
 import { Card } from '@/src/components/ui/Card';
+import { SocialSignInButtons } from '@/src/components/auth/SocialSignInButtons';
 import { loginRateLimiter, RateLimiter } from '@/src/lib/rateLimiter';
 import { getRememberMeCredentials, setRememberMeCredentials, clearRememberMeCredentials } from '@/src/lib/secureStorage';
 import { signInSchema } from '@/src/lib/validation';
@@ -28,6 +29,7 @@ export default function SignInScreen() {
   const [password, setPassword] = useState('');
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [socialBusy, setSocialBusy] = useState(false);
   const { signIn } = useAuth();
   const { isDark } = useTheme();
   const { t } = useTranslation();
@@ -129,6 +131,8 @@ export default function SignInScreen() {
           </View>
 
           <Card style={styles.card}>
+            <SocialSignInButtons disabled={loading} onBusyChange={setSocialBusy} />
+
             <Input
               label={t('auth.email')}
               value={email}
@@ -176,6 +180,7 @@ export default function SignInScreen() {
               title={t('auth.signIn')}
               onPress={handleSignIn}
               loading={loading}
+              disabled={socialBusy}
               style={styles.button}
             />
 

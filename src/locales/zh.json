@@ -53,7 +53,23 @@
     "emailAlreadyExists": "邮箱已存在",
     "agreeToTermsPrefix": "勾选此框即表示您同意我们的",
     "termsAndConditions": "条款和条件",
-    "mustAgreeToTerms": "您必须同意条款和条件"
+    "mustAgreeToTerms": "您必须同意条款和条件",
+    "social": {
+      "continueGoogle": "通过 Google 继续",
+      "signingInGoogle": "正在通过 Google 登录…",
+      "signingInApple": "正在通过 Apple 登录…",
+      "appleFailedTitle": "Apple 登录未完成",
+      "googleFailedTitle": "Google 登录未完成",
+      "failedMessage": "请重试，或改用电子邮件登录。",
+      "termsPrefix": "通过 Apple 或 Google 继续，即表示您同意我们的",
+      "terms": "条款",
+      "termsAnd": "和",
+      "privacy": "隐私政策",
+      "termsSuffix": "。",
+      "orEmail": "或使用电子邮件",
+      "termsPrefixApple": "通过 Apple 继续，即表示您同意我们的",
+      "termsPrefixGoogle": "通过 Google 继续，即表示您同意我们的"
+    }
   },
   "navigation": {
     "dashboard": "仪表板",
@@ -88,7 +104,13 @@
     "topCustomersMonth": "本月重要客户",
     "sold": "已售",
     "orders": "订单",
-    "welcome": "欢迎"
+    "welcome": "欢迎",
+    "period": {
+      "thisMonth": "以下数据为本月",
+      "pastMonth": "正在查看过去的月份，点按可更改",
+      "change": "更改月份",
+      "backToThisMonth": "本月"
+    }
   },
   "inventory": {
     "title": "库存",
@@ -482,7 +504,20 @@
     "finalizingDeletion": "正在完成账户删除...",
     "successMessage": "您的账户已成功删除",
     "errorMessage": "删除账户失败。请重试。",
-    "signingOut": "正在退出..."
+    "signingOut": "正在退出...",
+    "typeWord": "请在下方输入 {{word}} 以确认：",
+    "typeThis": "请输入",
+    "wordMismatch": "请准确输入 {{word}}。",
+    "appleConfirmNote": "Apple 会再请您确认一次，以便同时从 BizManage 移除您的 Apple 登录。",
+    "keepOpen": "这可能需要一点时间，请不要关闭应用。",
+    "progress": {
+      "businesses": "正在删除您的 {{count}} 个企业",
+      "businessesNone": "正在检查您的企业",
+      "memberships": "正在退出您被添加的企业",
+      "profile": "正在删除您的个人资料",
+      "account": "正在删除您的登录信息",
+      "signout": "正在退出登录"
+    }
   },
   "app": {
     "name": "BizManage",
@@ -579,7 +614,8 @@
     "switchBusiness": "切换企业",
     "businessDetails": "企业详情",
     "businessName": "企业名称",
-    "businessImage": "企业图片"
+    "businessImage": "企业图片",
+    "changeLaterNote": "还没想好？您可以随时在 设置 › 企业设置 中修改名称。"
   },
   "team": {
     "members": "团队成员",
@@ -788,6 +824,12 @@
       "title": "仅限所有者功能",
       "managementMessage": "只有企业所有者可以管理订阅设置。如需进行更改，请联系所有者。",
       "upgradeMessage": "只有企业所有者可以升级订阅。如需使用高级功能，请联系所有者。"
+    },
+    "progress": {
+      "opening": "正在打开 App Store…",
+      "confirming": "正在确认付款…",
+      "activating": "正在开通您的方案…",
+      "keepOpen": "可能需要几秒钟，请不要关闭应用。"
     }
   },
   "network": {
@@ -1012,7 +1054,12 @@
     "saleTitle": "记录第一笔销售",
     "saleHint": "您的收入和利润从这里开始统计",
     "receiptTitle": "设置收据",
-    "receiptHint": "添加电话和收款二维码，让客户知道如何付款"
+    "receiptHint": "添加电话和收款二维码，让客户知道如何付款",
+    "accountDone": "创建账户",
+    "businessDone": "创建企业",
+    "allSetTitle": "一切就绪！",
+    "allSetMessage": "产品、销售和收据都已设置好。您的收入和利润会自动累计。",
+    "allSetDone": "太好了"
   },
   "postSalePrompt": {
     "title": "接收通知？",
@@ -1290,5 +1337,18 @@
     "hideSizes": "收起包装规格",
     "archived": "已归档",
     "archivedOn": "归档于 {{date}}"
+  },
+  "postSale": {
+    "completed": "销售完成！",
+    "savedOffline": "销售已离线保存",
+    "firstTitle": "您的第一笔销售！",
+    "firstMessage": "已记录。您的销售、收入和利润从这里开始累计。",
+    "amount": "金额：",
+    "customer": "客户：",
+    "newSale": "新建销售",
+    "receipt": "收据",
+    "provisionalReceipt": "临时收据",
+    "viewDetails": "查看销售详情",
+    "dismiss": "关闭"
   }
 }
