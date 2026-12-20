@@ -69,10 +69,10 @@ export default function TermsAndConditionsScreen() {
             Terms and Conditions
           </Text>
           <Text style={[styles.lastUpdated, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
-            Last Updated: October 6, 2026
+            Last Updated: December 20, 2026
           </Text>
           <Text style={[styles.version, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
-            Version 1.5.0
+            Version 1.5.1
           </Text>
         </View>
 
@@ -93,7 +93,7 @@ export default function TermsAndConditionsScreen() {
           <BulletPoint>Business analytics and reporting</BulletPoint>
           <BulletPoint>Multi-business and team collaboration features</BulletPoint>
           <Paragraph>
-            The Application is available in two subscription tiers: Free Tier (with usage limits) and Premium Subscription (with unlimited access). See Section 20 for complete details on subscription plans and limitations.
+            The Application is available in two subscription tiers: Free Tier (with usage limits) and Premium Subscription (with unlimited access). See Section 19 for complete details on subscription plans and limitations.
           </Paragraph>
         </Section>
 
@@ -170,7 +170,7 @@ export default function TermsAndConditionsScreen() {
             6.2. Sales Processing: The Application facilitates sales transaction recording but does not process actual payments. All payment processing occurs outside the Application.
           </Paragraph>
           <Paragraph>
-            6.3. Data Export: You may export your business data in supported formats (CSV, Excel). Exported data remains your responsibility.
+            6.3. Data Export: You may export your sales, reports and products as CSV files. Exported data remains your responsibility.
           </Paragraph>
           <Paragraph>
             6.4. Multi-Cart System: The Application supports simultaneous customer orders. You are responsible for completing or abandoning carts appropriately.
@@ -345,7 +345,7 @@ export default function TermsAndConditionsScreen() {
             12.10. Account Deletion - Irreversible Action: Account deletion is PERMANENT and IRREVERSIBLE. Once your account is deleted, you cannot log in, recover your data, or reactivate your account. You must create a new account if you wish to use the Application again. Your email address will be released and can be used to create a new account, but no previous data will be associated with it.
           </Paragraph>
           <Paragraph>
-            12.11. Data Export Recommendation: We STRONGLY RECOMMEND exporting all critical business data before deleting any business or account. The Application provides data export functionality (CSV, Excel formats) for sales, expenses, customers, and products. Once deletion is complete, no data retrieval or recovery service is available. You are solely responsible for maintaining backups of your data.
+            12.11. Data Export Recommendation: We STRONGLY RECOMMEND exporting all critical business data before deleting any business or account. The Application lets you export sales, reports and products as CSV files. Once deletion is complete, no data retrieval or recovery service is available. You are solely responsible for maintaining backups of your data.
           </Paragraph>
           <Paragraph>
             12.12. Legal and Regulatory Compliance: Before deleting business data, ensure you comply with all applicable legal and regulatory data retention requirements in your jurisdiction. Some industries and jurisdictions require businesses to retain financial records, transaction data, and customer information for specific periods (e.g., 7 years for tax purposes). Consult with legal, tax, and accounting professionals to understand your obligations before deleting data.
@@ -405,7 +405,7 @@ export default function TermsAndConditionsScreen() {
 
         <Section title="18. Contact Information">
           <Paragraph>
-            For questions about these Terms, please contact us through the Application's support channels or by creating an issue in our repository.
+            For questions about these Terms, please email us at hengsamkok76@gmail.com.
           </Paragraph>
         </Section>
 
@@ -504,7 +504,7 @@ export default function TermsAndConditionsScreen() {
           </Paragraph>
           <View style={styles.linkContainer}>
             <Paragraph>
-              Privacy Policy: <Link url="https://bizmanage-landing-page.web.app/privacy">View Privacy Policy</Link>
+              Privacy Policy: <Link url="https://bizmanage.xtremon.com/privacy">View Privacy Policy</Link>
             </Paragraph>
             <Paragraph>
               Apple Terms of Use (EULA): <Link url="https://www.apple.com/legal/internet-services/itunes/dev/stdeula/">View Standard EULA</Link>

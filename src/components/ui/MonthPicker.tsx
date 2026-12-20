@@ -4,7 +4,9 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
-  Modal
+  Modal,
+  type StyleProp,
+  type ViewStyle,
 } from 'react-native';
 import { useTheme } from '@/src/context/ThemeContext';
 import { ChevronLeft, ChevronRight, Calendar } from 'lucide-react-native';
@@ -14,13 +16,18 @@ interface MonthPickerProps {
   onMonthChange: (month: Date) => void;
   maxDate?: Date;
   minDate?: Date;
+  /** Draws a custom trigger instead of the small button; call open() to show the picker. */
+  renderTrigger?: (open: () => void) => React.ReactNode;
+  containerStyle?: StyleProp<ViewStyle>;
 }
 
 export default function MonthPicker({
   selectedMonth,
   onMonthChange,
   maxDate = new Date(),
-  minDate = new Date(2020, 0, 1)
+  minDate = new Date(2020, 0, 1),
+  renderTrigger,
+  containerStyle,
 }: MonthPickerProps) {
   const [showPicker, setShowPicker] = useState(false);
   const [viewingYear, setViewingYear] = useState(selectedMonth.getFullYear());
@@ -63,7 +70,11 @@ export default function MonthPicker({
   };
 
   return (
-    <View>
+    <View style={containerStyle}>
+      {renderTrigger ? renderTrigger(() => {
+        setViewingYear(selectedMonth.getFullYear());
+        setShowPicker(true);
+      }) : (
       <TouchableOpacity
         style={[
           styles.triggerButton,
@@ -82,6 +93,7 @@ export default function MonthPicker({
           {formatSelectedMonth(selectedMonth)}
         </Text>
       </TouchableOpacity>
+      )}
 
       <Modal
         visible={showPicker}

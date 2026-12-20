@@ -104,7 +104,13 @@
     "topCustomersMonth": "本月重要客户",
     "sold": "已售",
     "orders": "订单",
-    "welcome": "欢迎"
+    "welcome": "欢迎",
+    "period": {
+      "thisMonth": "以下数据为本月",
+      "pastMonth": "正在查看过去的月份，点按可更改",
+      "change": "更改月份",
+      "backToThisMonth": "本月"
+    }
   },
   "inventory": {
     "title": "库存",

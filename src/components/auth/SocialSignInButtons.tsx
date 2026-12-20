@@ -8,7 +8,7 @@ import { useAuth } from '@/src/context/AuthContext';
 import { useTheme } from '@/src/context/ThemeContext';
 import { appleModule, getEnabledProviders, isAppleSignInAvailable, type SocialProvider } from '@/src/services/socialAuth';
 
-const PRIVACY_URL = 'https://bizmanage-landing-page.web.app/privacy';
+const PRIVACY_URL = 'https://bizmanage.xtremon.com/privacy';
 const BUTTON_HEIGHT = 50;
 const RADIUS = 12;
 
@@ -74,10 +74,14 @@ export function SocialSignInButtons({ disabled = false, onBusyChange }: SocialSi
 
   useEffect(() => {
     let alive = true;
-    Promise.all([getEnabledProviders(), isAppleSignInAvailable()]).then(([enabled, appleOnDevice]) => {
+    // Each button appears on its own, so a slow check for one never hides the other
+    getEnabledProviders().then(enabled => {
       if (!alive) return;
-      setAppleAvailable(enabled.apple && appleOnDevice);
       setGoogleAvailable(enabled.google);
+      if (!enabled.apple) return;
+      isAppleSignInAvailable()
+        .then(onDevice => { if (alive) setAppleAvailable(onDevice); })
+        .catch(() => {});
     });
     return () => { alive = false; };
   }, []);

@@ -109,7 +109,13 @@
     "topCustomersMonth": "Top Customers This Month",
     "sold": "sold",
     "orders": "orders",
-    "welcome": "Welcome"
+    "welcome": "Welcome",
+    "period": {
+      "thisMonth": "Figures below are for this month",
+      "pastMonth": "Showing a past month. Tap to change",
+      "change": "Change month",
+      "backToThisMonth": "This month"
+    }
   },
   "inventory": {
     "title": "Inventory",

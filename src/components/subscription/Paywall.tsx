@@ -538,7 +538,7 @@ export const Paywall: React.FC<PaywallProps> = ({ visible, onClose, canClose = t
                   </Text>
 
                   <View style={styles.legalLinks}>
-                    <TouchableOpacity onPress={() => Linking.openURL('https://bizmanage-landing-page.web.app/privacy')}>
+                    <TouchableOpacity onPress={() => Linking.openURL('https://bizmanage.xtremon.com/privacy')}>
                       <Text style={[styles.legalLink, isDark && styles.legalLinkDark]}>
                         Privacy Policy
                       </Text>

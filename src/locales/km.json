@@ -104,7 +104,13 @@
     "topCustomersMonth": "អតិថិជនសំខាន់បំផុតខែនេះ",
     "sold": "បានលក់",
     "orders": "ការបញ្ជាទិញ",
-    "welcome": "សូមស្វាគមន៍"
+    "welcome": "សូមស្វាគមន៍",
+    "period": {
+      "thisMonth": "តួលេខខាងក្រោមគឺសម្រាប់ខែនេះ",
+      "pastMonth": "កំពុងបង្ហាញខែមុន។ ចុចដើម្បីប្តូរ",
+      "change": "ប្តូរខែ",
+      "backToThisMonth": "ខែនេះ"
+    }
   },
   "inventory": {
     "title": "ស្តុក",

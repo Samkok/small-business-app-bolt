@@ -11,12 +11,20 @@ Supabase callback URL: `https://tevtbyffttmbttekhejk.supabase.co/auth/v1/callbac
 ## Status (2026-12-18)
 
 - Redirect URLs: already covered, `businessmanager://**` is in the allow list.
-- Google Cloud project **BizManage** (`bizmanage-479311`): consent screen created (External, In testing), Web
+- Google Cloud project **BizManage** (`bizmanage-479311`): consent screen published (External, In production, 2026-12-18; homepage and privacy policy on bizmanage.xtremon.com, authorized domain xtremon.com), Web
   client "BizManage Supabase (web)" created with the Supabase callback. Client ID
   `347666961666-4pa5et53c5gnmr6ikq8vg7j2lfgn8f86.apps.googleusercontent.com`.
-- Supabase Google provider: Client ID entered; the owner pastes the client secret and saves.
-- Google consent screen must be **published** (Audience > Publish app), or only listed test users can sign in.
-- `delete-auth-user` redeployed (v18) with the Apple revoke code; it skips the revoke until the Apple secrets exist.
+- Supabase Google provider: on, with the Client ID and secret (authorize redirect checked 2026-12-18).
+- `delete-auth-user` redeployed (v18) with the Apple revoke code; it skips the revoke until all four secrets exist.
+- Apple: App ID `com.businessmanager.pro` now has Sign In with Apple (primary). This invalidated the old
+  provisioning profile, so the next iOS build must run interactively (`eas build -p ios --profile production`)
+  and let EAS make a new profile.
+- Apple key "BizManage Sign in with Apple", Key ID `7CQ698D749`, Team `J57YQ6F7J9`. Secrets `APPLE_TEAM_ID`,
+  `APPLE_KEY_ID`, `APPLE_CLIENT_ID` and `APPLE_PRIVATE_KEY` are all set (2026-12-18).
+
+- iOS prompt: the app asks the `google-auth-url` edge function (deployed 2026-12-20) for the accounts.google.com
+  URL that `/auth/v1/authorize` redirects to and opens that, so iOS says "wants to use accounts.google.com".
+  If the function fails or takes over 4 s, the app opens the Supabase URL as before.
 
 ## 1. Apple
 

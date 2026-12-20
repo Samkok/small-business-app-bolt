@@ -44,10 +44,10 @@ export default function PrivacyPolicyScreen() {
           Privacy Policy
         </Text>
         <Text style={[styles.lastUpdated, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
-          Last Updated: October 6, 2026
+          Last Updated: December 20, 2026
         </Text>
         <Text style={[styles.version, { color: isDark ? '#9ca3af' : '#6b7280' }]}>
-          Version 2.0.0
+          Version 2.0.1
         </Text>
       </View>
 
@@ -454,7 +454,7 @@ export default function PrivacyPolicyScreen() {
 
       <Section title="20. Contact Information">
         <Paragraph>
-          For privacy-related questions, concerns, or to exercise your rights, please contact us through the Application's support channels or by creating an issue in our repository.
+          For privacy-related questions, concerns, or to exercise your rights, please email us at hengsamkok76@gmail.com.
         </Paragraph>
       </Section>
 

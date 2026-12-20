@@ -1265,6 +1265,15 @@ export default function SalesScreen() {
     </Card>
   ), [isDark, handleNewSale]);
 
+  // The read-only and warning banners pad themselves below the status bar, so the title
+  // under them needs normal spacing, not the 60 pt status-bar gap
+  const bannerOnTop = !subscriptionLoading && !subscriptionError && (
+    salesCountData.isAtLimit ||
+    (!canAccessFeature && businessDisableReason !== 'owner_disabled') ||
+    businessDisableReason === 'owner_disabled' ||
+    !!shouldShowWarningBanner
+  );
+
   if ((loading && !loadingMore) || cartsLoading) {
     return (
       <View style={[styles.container, { backgroundColor: isDark ? '#111827' : '#f9fafb' }]}>
@@ -1337,7 +1346,7 @@ export default function SalesScreen() {
           ownershipMessage={ownerSubscriptionMessage || undefined}
         />
       ) : null}
-      <View style={styles.header}>
+      <View style={[styles.header, bannerOnTop && styles.headerUnderBanner]}>
         <Text style={[styles.title, { color: isDark ? '#f9fafb' : '#111827' }]}>
           {t('sales.title')}
         </Text>
@@ -1726,6 +1735,9 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingTop: 60,
   },
+  headerUnderBanner: {
+    paddingTop: 16,
+  },
   title: {
     fontSize: 24,
     fontWeight: 'bold',
@@ -2062,9 +2074,10 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     alignItems: 'center',
   },
+  // Not centred: the filters and search are the list header, so centring pushed them down
   emptyContainer: {
     flexGrow: 1,
-    justifyContent: 'center',
+    paddingBottom: 96,
   },
   emptyState: {
     alignItems: 'center',

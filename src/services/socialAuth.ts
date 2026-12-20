@@ -2,7 +2,7 @@ import { Platform } from 'react-native';
 import * as WebBrowser from 'expo-web-browser';
 import * as Linking from 'expo-linking';
 import { requireOptionalNativeModule } from 'expo';
-import { supabase, supabaseUrl } from '@/src/config/supabase';
+import { supabase, supabaseUrl, supabaseAnonKey } from '@/src/config/supabase';
 
 /**
  * Sign in with Apple (native sheet, iOS) and Google (system browser sheet, both platforms),
@@ -45,29 +45,42 @@ let enabledCache: { apple: boolean; google: boolean } | null = null;
  * screen shows only the ones that are on; they appear by themselves once the owner enables them.
  * Unknown (offline) counts as off.
  */
-export async function getEnabledProviders(): Promise<{ apple: boolean; google: boolean }> {
-  if (enabledCache) return enabledCache;
+async function fetchEnabledProviders(): Promise<{ apple: boolean; google: boolean } | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const res = await fetch(`${supabaseUrl}/auth/v1/settings`, {
-      headers: { apikey: process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY ?? '' },
+      headers: { apikey: supabaseAnonKey },
+      signal: controller.signal,
     });
-    if (!res.ok) return { apple: false, google: false };
+    if (!res.ok) return null;
     const json = await res.json();
-    enabledCache = { apple: !!json?.external?.apple, google: !!json?.external?.google };
-    return enabledCache;
+    return { apple: !!json?.external?.apple, google: !!json?.external?.google };
   } catch {
-    return { apple: false, google: false };
+    return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
-export async function isAppleSignInAvailable(): Promise<boolean> {
-  const apple = appleModule();
-  if (!apple || !cryptoModule()) return false;
-  try {
-    return await apple.isAvailableAsync();
-  } catch {
-    return false;
+export async function getEnabledProviders(): Promise<{ apple: boolean; google: boolean }> {
+  if (enabledCache) return enabledCache;
+  // One retry: the first request right after launch can fail while the network wakes up
+  let result = await fetchEnabledProviders();
+  if (!result) {
+    await new Promise(resolve => setTimeout(resolve, 1500));
+    result = await fetchEnabledProviders();
   }
+  if (!result) return { apple: false, google: false };
+  enabledCache = result;
+  return result;
+}
+
+// Sign in with Apple works on every iOS version the app supports (13+; the app needs 15.1), so
+// having the native modules is enough. isAvailableAsync is not awaited: a call that never
+// settles would keep the button hidden.
+export async function isAppleSignInAvailable(): Promise<boolean> {
+  return Platform.OS === 'ios' && !!appleModule() && !!cryptoModule();
 }
 
 function cryptoModule(): typeof import('expo-crypto') | null {
@@ -143,6 +156,26 @@ export async function getAppleAuthorizationCode(): Promise<{ status: 'success'; 
   }
 }
 
+/**
+ * The accounts.google.com URL that Supabase's authorize endpoint redirects to, fetched by the
+ * google-auth-url edge function. Opening it directly makes iOS's sign-in prompt name Google
+ * instead of the Supabase domain. Falls back to the Supabase URL if the function is slow or fails.
+ */
+async function directGoogleUrl(authorizeUrl: string): Promise<string> {
+  try {
+    const timeout = new Promise<null>(resolve => setTimeout(() => resolve(null), 4000));
+    const response = await Promise.race([
+      supabase.functions.invoke<{ url?: string }>('google-auth-url', { body: { authorizeUrl } }),
+      timeout,
+    ]);
+    const url = response?.data?.url;
+    if (typeof url === 'string' && url.startsWith('https://accounts.google.com/')) return url;
+  } catch {
+    // Use the Supabase URL below
+  }
+  return authorizeUrl;
+}
+
 export async function signInWithGoogle(): Promise<SocialResult> {
   try {
     const redirectTo = Linking.createURL(OAUTH_CALLBACK_PATH);
@@ -156,7 +189,8 @@ export async function signInWithGoogle(): Promise<SocialResult> {
     });
     if (error || !data?.url) return { status: 'error', message: error?.message || 'Could not start Google sign-in.' };
 
-    const result = await WebBrowser.openAuthSessionAsync(data.url, redirectTo, { preferEphemeralSession: false });
+    const startUrl = await directGoogleUrl(data.url);
+    const result = await WebBrowser.openAuthSessionAsync(startUrl, redirectTo, { preferEphemeralSession: false });
     if (result.type !== 'success' || !result.url) return { status: 'cancelled' };
 
     const returned = new URL(result.url);
